@@ -81,6 +81,11 @@ const state = {
   timeLeft: 60,
   timerId: null,
   lastFrameTime: 0,
+  beatDuration: 1.5,
+  beatElapsed: 0,
+  beatIndex: 0,
+  feedback: "Awaiting rhythm",
+  feedbackUntil: 0,
   polariscope: structuredClone(LEVELS[0].polariscope),
   filterAngles: [...LEVELS[0].filterAngles],
   bridges: structuredClone(LEVELS[0].bridges),
@@ -476,6 +481,35 @@ function drawPolariscope(alignment) {
   context.restore();
 }
 
+function drawRhythmIndicator() {
+  if (!state.running) return;
+  const beatPosition = (state.beatElapsed % state.beatDuration) / state.beatDuration;
+  const targetPosition = state.polariscope.x + (beatPosition - 0.5) * 420;
+  const beatSize = 7 + (1 - Math.abs(beatPosition - 0.5) * 2) * 8;
+
+  context.save();
+  context.strokeStyle = "rgba(255, 226, 173, 0.24)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(state.polariscope.x - 210, 535);
+  context.lineTo(state.polariscope.x + 210, 535);
+  context.stroke();
+
+  context.fillStyle = "#66e7ef";
+  context.shadowColor = "#66e7ef";
+  context.shadowBlur = 14;
+  context.beginPath();
+  context.arc(targetPosition, 535, beatSize, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#ffd98a";
+  context.shadowColor = "#ffb43c";
+  context.beginPath();
+  context.arc(state.polariscope.x, 535, 10, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+}
+
 function loadLevel(index) {
   const level = LEVELS[index];
   state.levelIndex = index;
@@ -579,6 +613,21 @@ function draw() {
   });
 
   drawPolariscope(alignment);
+  drawRhythmIndicator();
+}
+
+function getTimingQuality() {
+  const beatPosition = (state.beatElapsed % state.beatDuration) / state.beatDuration;
+  const distanceFromBeat = Math.min(beatPosition, 1 - beatPosition);
+  if (distanceFromBeat <= 0.08) return "perfect";
+  if (distanceFromBeat <= 0.18) return "good";
+  return "early";
+}
+
+function setFeedback(message, duration = 0.8) {
+  state.feedback = message;
+  state.feedbackUntil = performance.now() + duration * 1000;
+  switchStatus.textContent = message;
 }
 
 function align() {
@@ -588,25 +637,31 @@ function align() {
     Math.sin(state.angle - state.targetAngle),
     Math.cos(state.angle - state.targetAngle),
   ));
-  if (difference < 0.18) {
-    state.score += 1;
+  const timingQuality = getTimingQuality();
+  const angleMatched = difference < 0.18;
+
+  if (angleMatched && timingQuality !== "early") {
+    const timingPoints = timingQuality === "perfect" ? 2 : 1;
+    state.score += timingPoints;
     state.targetAngle = state.filterAngles[state.score % state.filterAngles.length];
+    state.beatIndex += 1;
+    state.beatElapsed = 0;
     state.switches.forEach((switchConfig, index) => {
       const activeSwitches = (state.score - 1) % state.switches.length + 1;
       const shouldBeActive = index < activeSwitches;
       if (switchConfig.active !== shouldBeActive) toggleConnectedSwitch(switchConfig);
     });
     state.pulse = 1;
+    setFeedback(timingQuality === "perfect" ? "Perfect resonance" : "Good resonance");
   } else {
     state.score = Math.max(0, state.score - 1);
+    setFeedback(angleMatched ? "Catch the beat" : "Angle not aligned");
   }
 
   state.best = Math.max(state.best, state.score);
   localStorage.setItem("amber-polariscope-best", String(state.best));
   scoreElement.textContent = state.score;
   bestElement.textContent = state.best;
-  switchStatus.textContent = difference < 0.18 ? "Switch aligned" : "Switch missed";
-
   if (state.score >= 5) {
     finish(true);
   }
@@ -638,10 +693,22 @@ function loop(timestamp) {
     : 0;
   state.lastFrameTime = timestamp;
 
+  if (state.running) {
+    state.beatElapsed += deltaTime;
+    if (state.beatElapsed >= state.beatDuration) {
+      state.beatElapsed %= state.beatDuration;
+      state.beatIndex += 1;
+      setFeedback("Beat");
+    }
+  }
   state.pulse = Math.max(0, state.pulse - deltaTime * 0.75);
   updateMirrorAnimation(deltaTime);
   draw();
   drawParticles(deltaTime);
+  if (state.feedbackUntil && performance.now() >= state.feedbackUntil) {
+    state.feedbackUntil = 0;
+    state.feedback = "Awaiting rhythm";
+  }
   requestAnimationFrame(loop);
 }
 
@@ -657,6 +724,9 @@ function start() {
   clearInterval(state.timerId);
   state.running = true;
   state.score = 0;
+  state.beatElapsed = 0;
+  state.beatIndex = 0;
+  state.feedbackUntil = 0;
   loadLevel(state.levelIndex);
   state.timeLeft = 60;
   winOverlay.hidden = true;
