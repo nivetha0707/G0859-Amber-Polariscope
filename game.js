@@ -260,6 +260,83 @@ function drawRadialLighting() {
   context.fillRect(0, 0, 1100, 620);
 }
 
+function getFilterAlignment() {
+  const difference = Math.abs(Math.atan2(
+    Math.sin(state.angle - state.targetAngle),
+    Math.cos(state.angle - state.targetAngle),
+  ));
+  return Math.max(0, 1 - difference / Math.PI);
+}
+
+function drawBridge(bridge, alignment) {
+  context.save();
+  context.translate(bridge.x, bridge.y);
+  context.rotate(bridge.angle);
+
+  const glass = context.createLinearGradient(-bridge.width / 2, 0, bridge.width / 2, 0);
+  glass.addColorStop(0, "rgba(255, 226, 173, 0.06)");
+  glass.addColorStop(0.45, `rgba(255, 217, 138, ${0.09 + alignment * 0.16})`);
+  glass.addColorStop(0.72, "rgba(102, 231, 239, 0.10)");
+  glass.addColorStop(1, "rgba(255, 226, 173, 0.05)");
+  context.fillStyle = glass;
+  context.fillRect(-bridge.width / 2, -bridge.height / 2, bridge.width, bridge.height);
+
+  context.strokeStyle = `rgba(255, 226, 173, ${0.28 + alignment * 0.42})`;
+  context.lineWidth = 2;
+  context.strokeRect(-bridge.width / 2, -bridge.height / 2, bridge.width, bridge.height);
+
+  context.strokeStyle = `rgba(255, 180, 60, ${0.18 + alignment * 0.48})`;
+  context.shadowColor = "#ffb43c";
+  context.shadowBlur = 7 + alignment * 12;
+  context.beginPath();
+  context.moveTo(-bridge.width / 2 + 8, -bridge.height / 2 + 2);
+  context.lineTo(bridge.width / 2 - 8, -bridge.height / 2 + 2);
+  context.stroke();
+  context.shadowBlur = 0;
+
+  context.strokeStyle = "rgba(255, 226, 173, 0.19)";
+  context.lineWidth = 1;
+  for (let x = -bridge.width / 2 + 24; x < bridge.width / 2; x += 42) {
+    context.beginPath();
+    context.moveTo(x, -bridge.height / 2);
+    context.lineTo(x - 12, bridge.height / 2);
+    context.stroke();
+  }
+  context.restore();
+}
+
+function drawStressLines(alignment) {
+  state.stressLines.forEach((line, index) => {
+    const pulse = 0.5 + Math.sin(performance.now() * 0.0025 + index) * 0.22;
+    const visibility = Math.max(0.05, line.intensity * alignment * pulse);
+    context.save();
+    context.strokeStyle = `rgba(102, 231, 239, ${visibility})`;
+    context.shadowColor = "#66e7ef";
+    context.shadowBlur = 5 + alignment * 16;
+    context.lineWidth = 1 + alignment * 2.5;
+    context.setLineDash([12, 7]);
+    context.lineDashOffset = -performance.now() * 0.018;
+    context.beginPath();
+    context.moveTo(...line.from);
+    context.lineTo(...line.to);
+    context.stroke();
+    context.setLineDash([]);
+
+    const angle = Math.atan2(line.to[1] - line.from[1], line.to[0] - line.from[0]);
+    const midX = (line.from[0] + line.to[0]) / 2;
+    const midY = (line.from[1] + line.to[1]) / 2;
+    context.translate(midX, midY);
+    context.rotate(angle);
+    context.strokeStyle = `rgba(255, 180, 60, ${visibility * 0.7})`;
+    context.beginPath();
+    context.moveTo(-18, -7);
+    context.lineTo(0, 0);
+    context.lineTo(-18, 7);
+    context.stroke();
+    context.restore();
+  });
+}
+
 function loadLevel(index) {
   const level = LEVELS[index];
   state.levelIndex = index;
@@ -287,6 +364,7 @@ function resizeCanvas() {
 
 function draw() {
   context.clearRect(0, 0, 1100, 620);
+  const alignment = getFilterAlignment();
   drawCaveWalls();
   drawResinFormation(105, 170, 1.15, 24);
   drawResinFormation(995, 170, 0.95, 20);
@@ -295,14 +373,7 @@ function draw() {
   drawCrystals();
   drawRadialLighting();
 
-  state.bridges.forEach((bridge) => {
-    context.save();
-    context.translate(bridge.x, bridge.y);
-    context.rotate(bridge.angle);
-    context.fillStyle = "rgba(184, 111, 32, 0.38)";
-    context.fillRect(-bridge.width / 2, -bridge.height / 2, bridge.width, bridge.height);
-    context.restore();
-  });
+  state.bridges.forEach((bridge) => drawBridge(bridge, alignment));
 
   state.mirrors.forEach((mirror) => {
     context.save();
@@ -319,14 +390,7 @@ function draw() {
     context.restore();
   });
 
-  context.lineWidth = 2;
-  state.stressLines.forEach((line) => {
-    context.strokeStyle = `rgba(102, 231, 239, ${line.intensity})`;
-    context.beginPath();
-    context.moveTo(...line.from);
-    context.lineTo(...line.to);
-    context.stroke();
-  });
+  drawStressLines(alignment);
 
   state.switches.forEach((switchConfig) => {
     context.beginPath();
