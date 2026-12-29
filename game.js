@@ -337,6 +337,90 @@ function drawStressLines(alignment) {
   });
 }
 
+function drawPolariscope(alignment) {
+  const { x, y, radius } = state.polariscope;
+  const feedbackColor = alignment > 0.82 ? "#66e7ef" : "#ffd98a";
+
+  context.save();
+  context.translate(x, y);
+
+  const housingGradient = context.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius);
+  housingGradient.addColorStop(0, "rgba(255, 217, 138, 0.2)");
+  housingGradient.addColorStop(0.55, "rgba(184, 111, 32, 0.46)");
+  housingGradient.addColorStop(1, "rgba(8, 5, 4, 0.88)");
+  context.fillStyle = housingGradient;
+  context.shadowColor = "#ffb43c";
+  context.shadowBlur = 18 + alignment * 18;
+  context.beginPath();
+  context.arc(0, 0, radius, 0, Math.PI * 2);
+  context.fill();
+
+  context.shadowBlur = 0;
+  context.strokeStyle = "rgba(255, 226, 173, 0.72)";
+  context.lineWidth = 4;
+  context.beginPath();
+  context.arc(0, 0, radius, 0, Math.PI * 2);
+  context.stroke();
+
+  context.strokeStyle = feedbackColor;
+  context.shadowColor = feedbackColor;
+  context.shadowBlur = 8 + alignment * 22;
+  context.lineWidth = 2;
+  context.beginPath();
+  context.arc(0, 0, radius * 0.78 + state.pulse * 9, 0, Math.PI * 2);
+  context.stroke();
+
+  context.save();
+  context.rotate(state.angle);
+  const filterGradient = context.createRadialGradient(0, 0, 8, 0, 0, radius * 0.68);
+  filterGradient.addColorStop(0, "rgba(255, 226, 173, 0.42)");
+  filterGradient.addColorStop(0.52, "rgba(255, 180, 60, 0.16)");
+  filterGradient.addColorStop(1, "rgba(102, 231, 239, 0.08)");
+  context.fillStyle = filterGradient;
+  context.beginPath();
+  context.arc(0, 0, radius * 0.68, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = "rgba(255, 226, 173, 0.78)";
+  context.lineWidth = 8;
+  context.beginPath();
+  context.moveTo(-radius * 0.62, 0);
+  context.lineTo(radius * 0.62, 0);
+  context.moveTo(0, -radius * 0.62);
+  context.lineTo(0, radius * 0.62);
+  context.stroke();
+
+  context.strokeStyle = feedbackColor;
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(-radius * 0.48, -radius * 0.48);
+  context.lineTo(radius * 0.48, radius * 0.48);
+  context.moveTo(radius * 0.48, -radius * 0.48);
+  context.lineTo(-radius * 0.48, radius * 0.48);
+  context.stroke();
+  context.restore();
+
+  context.shadowBlur = 0;
+  context.strokeStyle = "rgba(255, 180, 60, 0.58)";
+  context.lineWidth = 1;
+  for (let marker = 0; marker < 12; marker += 1) {
+    const markerAngle = marker * Math.PI / 6;
+    context.beginPath();
+    context.moveTo(Math.cos(markerAngle) * radius * 0.86, Math.sin(markerAngle) * radius * 0.86);
+    context.lineTo(Math.cos(markerAngle) * radius * 0.94, Math.sin(markerAngle) * radius * 0.94);
+    context.stroke();
+  }
+
+  context.rotate(-state.angle);
+  context.fillStyle = feedbackColor;
+  context.shadowColor = feedbackColor;
+  context.shadowBlur = alignment > 0.82 ? 18 : 8;
+  context.beginPath();
+  context.arc(radius * 0.94, 0, 6, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+}
+
 function loadLevel(index) {
   const level = LEVELS[index];
   state.levelIndex = index;
@@ -399,34 +483,7 @@ function draw() {
     context.fill();
   });
 
-  const centerX = state.polariscope.x;
-  const centerY = state.polariscope.y;
-  const gradient = context.createRadialGradient(centerX, centerY, 10, centerX, centerY, 310);
-  gradient.addColorStop(0, "rgba(255, 217, 138, 0.28)");
-  gradient.addColorStop(1, "rgba(255, 180, 60, 0)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-
-  context.save();
-  context.translate(centerX, centerY);
-  context.rotate(state.angle);
-  context.fillStyle = "#ffd98a";
-  context.fillRect(-18, -140, 36, 280);
-  context.restore();
-
-  context.beginPath();
-  context.arc(centerX, centerY, 94 + state.pulse * 12, 0, Math.PI * 2);
-  context.strokeStyle = `rgba(255, 180, 60, ${0.45 + state.pulse * 0.35})`;
-  context.lineWidth = 3;
-  context.stroke();
-
-  context.beginPath();
-  context.arc(centerX, centerY, 22, 0, Math.PI * 2);
-  context.fillStyle = "#ffb43c";
-  context.shadowBlur = 28;
-  context.shadowColor = "#ffb43c";
-  context.fill();
-  context.shadowBlur = 0;
+  drawPolariscope(alignment);
 }
 
 function align() {
@@ -467,6 +524,11 @@ function updateControls() {
   stabilityValue.textContent = "100%";
   stabilityFill.style.width = "100%";
   stabilityMeter.setAttribute("aria-valuenow", "100");
+
+  const alignment = getFilterAlignment();
+  stabilityValue.textContent = `${Math.round(alignment * 100)}%`;
+  stabilityFill.style.width = `${alignment * 100}%`;
+  stabilityMeter.setAttribute("aria-valuenow", String(Math.round(alignment * 100)));
 }
 
 function loop(timestamp) {
