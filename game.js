@@ -184,6 +184,18 @@ function drawResinFormation(x, y, scale, glow) {
   context.quadraticCurveTo(0, 50, -42, 32);
   context.fill();
   context.restore();
+
+  if (bridge.completed) {
+    context.save();
+    context.strokeStyle = "#66e7ef";
+    context.shadowColor = "#66e7ef";
+    context.shadowBlur = 22;
+    context.lineWidth = 4;
+    context.beginPath();
+    context.arc(bridge.x, bridge.y, Math.max(bridge.width, bridge.height) * 0.58, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
 }
 
 function drawFossils() {
@@ -326,7 +338,7 @@ function drawOpticalAlignmentFeedback() {
 
 function drawBridge(bridge, alignment) {
   const opticalConfiguration = getOpticalConfiguration();
-  const illumination = Math.max(alignment, opticalConfiguration.bridgeIllumination);
+  const illumination = Math.max(alignment, bridge.illuminationProgress || 0);
   context.save();
   context.translate(bridge.x, bridge.y);
   context.rotate(bridge.angle);
@@ -519,12 +531,58 @@ function loadLevel(index) {
   state.mirrors = structuredClone(level.mirrors);
   state.stressLines = structuredClone(level.stressLines);
   state.switches = structuredClone(level.switches);
+  state.bridges = state.bridges.map((bridge) => ({
+    ...bridge,
+    active: false,
+    completed: false,
+    illuminationProgress: 0,
+  }));
   state.angle = level.polariscope.filterAngle;
   state.targetAngle = level.filterAngles[1];
   levelElement.textContent = `Level ${index + 1} / ${LEVELS.length}`;
   levelNameElement.textContent = level.name;
   objectiveTextElement.textContent = level.objective;
   updateControls();
+}
+
+function updateBridgeProgress() {
+  const configuration = getOpticalConfiguration();
+  const activeStressLines = state.stressLines.filter((line) =>
+    line.intensity * configuration.bridgeIllumination > 0.42
+  ).length;
+
+  state.bridges.forEach((bridge, index) => {
+    bridge.active = configuration.isCorrect
+      && activeStressLines > 0
+      && index < Math.ceil(configuration.bridgeIllumination * state.bridges.length);
+    bridge.completed = bridge.active && bridge.illuminationProgress >= 1;
+  });
+
+  state.bridges.forEach((bridge) => {
+    if (bridge.active) {
+      bridge.illuminationProgress = Math.min(
+        1,
+        (bridge.illuminationProgress || 0) + 0.025,
+      );
+    } else {
+      bridge.illuminationProgress = Math.max(
+        0,
+        (bridge.illuminationProgress || 0) - 0.04,
+      );
+    }
+  });
+
+  state.objectiveProgress = state.bridges.length
+    ? state.bridges.filter((bridge) => bridge.completed).length / state.bridges.length
+    : 0;
+
+  state.bridges.forEach((bridge) => {
+    bridge.completed = bridge.active && bridge.illuminationProgress >= 1;
+  });
+  state.objectiveProgress = state.bridges.length
+    ? state.bridges.filter((bridge) => bridge.completed).length / state.bridges.length
+    : 0;
+  return state.objectiveProgress;
 }
 
 function toggleConnectedSwitch(switchConfig) {
@@ -566,6 +624,7 @@ function resizeCanvas() {
 function draw() {
   context.clearRect(0, 0, 1100, 620);
   const alignment = getFilterAlignment();
+  updateBridgeProgress();
   drawCaveWalls();
   drawResinFormation(105, 170, 1.15, 24);
   drawResinFormation(995, 170, 0.95, 20);
@@ -685,6 +744,8 @@ function updateControls() {
   if (configuration.isCorrect) {
     switchStatus.textContent = "Optical configuration aligned";
   }
+
+  objectiveTextElement.textContent = `${LEVELS[state.levelIndex].objective} Progress: ${Math.round((state.objectiveProgress || 0) * 100)}%.`;
 }
 
 function loop(timestamp) {
@@ -728,6 +789,12 @@ function start() {
   state.beatIndex = 0;
   state.feedbackUntil = 0;
   loadLevel(state.levelIndex);
+  state.objectiveProgress = 0;
+  state.bridges.forEach((bridge) => {
+    bridge.active = false;
+    bridge.completed = false;
+    bridge.illuminationProgress = 0;
+  });
   state.timeLeft = 60;
   winOverlay.hidden = true;
   loseOverlay.hidden = true;
