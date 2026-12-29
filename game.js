@@ -506,6 +506,7 @@ function toggleConnectedSwitch(switchConfig) {
   switchStatus.textContent = switchConfig.active
     ? `${switchConfig.id} switched on`
     : `${switchConfig.id} switched off`;
+  updateControls();
 }
 
 function updateMirrorAnimation(deltaTime) {
@@ -674,37 +675,80 @@ function start() {
   }, 1000);
 }
 
+function rotateFilter(direction) {
+  if (!state.running) return;
+  state.angle += direction * Math.PI / 8;
+  updateControls();
+}
+
+function canvasPoint(event) {
+  const bounds = canvas.getBoundingClientRect();
+  return {
+    x: (event.clientX - bounds.left) * (1100 / bounds.width),
+    y: (event.clientY - bounds.top) * (620 / bounds.height),
+  };
+}
+
+function findSwitchAtPoint(point) {
+  return state.switches.find((switchConfig) =>
+    Math.hypot(point.x - switchConfig.x, point.y - switchConfig.y) <= 28
+  );
+}
+
+function activateFocusedSwitch() {
+  const activeSwitch = state.switches.find((switchConfig) =>
+    switchConfig.id === canvas.dataset.focusedSwitch
+  );
+  if (activeSwitch) toggleConnectedSwitch(activeSwitch);
+}
+
+function setCanvasKeyboardFocus() {
+  canvas.tabIndex = 0;
+  canvas.setAttribute(
+    "aria-label",
+    "Amber polariscope. Use arrow keys to rotate, Space to align, and Enter to toggle the focused switch.",
+  );
+}
+
 window.addEventListener("keydown", (event) => {
   if (event.code === "ArrowLeft" || event.code === "KeyA") {
-    state.angle -= 0.12;
+    event.preventDefault();
+    rotateFilter(-1);
   } else if (event.code === "ArrowRight" || event.code === "KeyD") {
-    state.angle += 0.12;
+    event.preventDefault();
+    rotateFilter(1);
   } else if (event.code === "Space") {
     event.preventDefault();
     align();
+  } else if (event.code === "Enter") {
+    event.preventDefault();
+    activateFocusedSwitch();
   }
   updateControls();
 });
 
 canvas.addEventListener("click", (event) => {
   if (!state.running) return;
+  const switchConfig = findSwitchAtPoint(canvasPoint(event));
+  if (switchConfig) {
+    canvas.dataset.focusedSwitch = switchConfig.id;
+    toggleConnectedSwitch(switchConfig);
+  }
+});
 
-  const bounds = canvas.getBoundingClientRect();
-  const scaleX = 1100 / bounds.width;
-  const scaleY = 620 / bounds.height;
-  const clickX = (event.clientX - bounds.left) * scaleX;
-  const clickY = (event.clientY - bounds.top) * scaleY;
+canvas.addEventListener("pointermove", (event) => {
+  canvas.style.cursor = findSwitchAtPoint(canvasPoint(event)) ? "pointer" : "crosshair";
+});
 
-  state.switches.forEach((switchConfig) => {
-    const distance = Math.hypot(clickX - switchConfig.x, clickY - switchConfig.y);
-    if (distance <= 24) toggleConnectedSwitch(switchConfig);
-  });
+canvas.addEventListener("pointerleave", () => {
+  canvas.style.cursor = "crosshair";
 });
 
 startButton.addEventListener("click", start);
 restartButton.addEventListener("click", start);
 playAgainButtons.forEach((button) => button.addEventListener("click", start));
 window.addEventListener("resize", resizeCanvas);
+setCanvasKeyboardFocus();
 loadLevel(state.levelIndex);
 updateControls();
 resizeCanvas();
