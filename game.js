@@ -1111,9 +1111,6 @@ function updateControls() {
   stabilityMeter.setAttribute("aria-valuenow", "100");
 
   const alignment = getFilterAlignment();
-  const degrees = Math.round(state.angle * 180 / Math.PI);
-  const normalizedDegrees = ((degrees % 360) + 360) % 360;
-  rotationValue.textContent = `${normalizedDegrees}°`;
   stabilityValue.textContent = `${Math.round(state.stability)}%`;
   stabilityFill.style.width = `${state.stability}%`;
   stabilityMeter.setAttribute("aria-valuenow", String(Math.round(state.stability)));
