@@ -15,22 +15,100 @@ const startScreen = document.querySelector("#start-screen");
 const winOverlay = document.querySelector("#win-overlay");
 const loseOverlay = document.querySelector("#lose-overlay");
 const playAgainButtons = document.querySelectorAll(".play-again-button");
+const levelElement = document.querySelector("#level");
+const levelNameElement = document.querySelector("#level-name");
+const objectiveTextElement = document.querySelector("#objective-text");
+
+const LEVELS = [
+  {
+    id: "amber-chamber",
+    name: "Amber Chamber",
+    objective: "Align the beam when the pulse reaches the target to clear the amber chamber.",
+    polariscope: { x: 550, y: 310, radius: 96, filterAngle: 0 },
+    filterAngles: [0, Math.PI / 2, Math.PI],
+    bridges: [
+      { x: 310, y: 310, width: 170, height: 18, angle: 0 },
+      { x: 790, y: 310, width: 170, height: 18, angle: 0 },
+    ],
+    mirrors: [
+      { x: 375, y: 210, angle: -Math.PI / 4, active: true },
+      { x: 725, y: 410, angle: Math.PI / 4, active: false },
+    ],
+    stressLines: [
+      { from: [260, 180], to: [840, 440], intensity: 0.7 },
+      { from: [840, 180], to: [260, 440], intensity: 0.45 },
+    ],
+    switches: [
+      { id: "amber-left", x: 230, y: 310, active: false },
+      { id: "amber-right", x: 870, y: 310, active: false },
+    ],
+  },
+  {
+    id: "resin-lab",
+    name: "Resin Lab",
+    objective: "Sequence both resin switches and stabilize the beam to escape the lab.",
+    polariscope: { x: 550, y: 310, radius: 96, filterAngle: Math.PI / 4 },
+    filterAngles: [Math.PI / 4, Math.PI * 0.75, Math.PI * 1.25],
+    bridges: [
+      { x: 285, y: 250, width: 160, height: 18, angle: Math.PI / 6 },
+      { x: 815, y: 370, width: 160, height: 18, angle: -Math.PI / 6 },
+    ],
+    mirrors: [
+      { x: 350, y: 390, angle: Math.PI / 4, active: true },
+      { x: 750, y: 230, angle: -Math.PI / 4, active: true },
+    ],
+    stressLines: [
+      { from: [215, 420], to: [885, 200], intensity: 0.9 },
+      { from: [300, 180], to: [800, 440], intensity: 0.55 },
+      { from: [550, 145], to: [550, 475], intensity: 0.35 },
+    ],
+    switches: [
+      { id: "resin-a", x: 205, y: 270, active: false },
+      { id: "resin-b", x: 895, y: 350, active: false },
+      { id: "resin-core", x: 550, y: 470, active: false },
+    ],
+  },
+];
 
 const state = {
   running: false,
   score: 0,
   best: Number(localStorage.getItem("amber-polariscope-best")) || 0,
+  levelIndex: 0,
   angle: 0,
   targetAngle: 0,
   pulse: 0,
   timeLeft: 60,
   timerId: null,
   lastFrameTime: 0,
+  polariscope: structuredClone(LEVELS[0].polariscope),
+  filterAngles: [...LEVELS[0].filterAngles],
+  bridges: structuredClone(LEVELS[0].bridges),
+  mirrors: structuredClone(LEVELS[0].mirrors),
+  stressLines: structuredClone(LEVELS[0].stressLines),
+  switches: structuredClone(LEVELS[0].switches),
 };
 
 bestElement.textContent = state.best;
 
 context.imageSmoothingEnabled = true;
+
+function loadLevel(index) {
+  const level = LEVELS[index];
+  state.levelIndex = index;
+  state.polariscope = structuredClone(level.polariscope);
+  state.filterAngles = [...level.filterAngles];
+  state.bridges = structuredClone(level.bridges);
+  state.mirrors = structuredClone(level.mirrors);
+  state.stressLines = structuredClone(level.stressLines);
+  state.switches = structuredClone(level.switches);
+  state.angle = level.polariscope.filterAngle;
+  state.targetAngle = level.filterAngles[1];
+  levelElement.textContent = `Level ${index + 1} / ${LEVELS.length}`;
+  levelNameElement.textContent = level.name;
+  objectiveTextElement.textContent = level.objective;
+  updateControls();
+}
 
 function resizeCanvas() {
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -43,8 +121,48 @@ function resizeCanvas() {
 function draw() {
   context.clearRect(0, 0, 1100, 620);
 
-  const centerX = 1100 / 2;
-  const centerY = 620 / 2;
+  state.bridges.forEach((bridge) => {
+    context.save();
+    context.translate(bridge.x, bridge.y);
+    context.rotate(bridge.angle);
+    context.fillStyle = "rgba(184, 111, 32, 0.38)";
+    context.fillRect(-bridge.width / 2, -bridge.height / 2, bridge.width, bridge.height);
+    context.restore();
+  });
+
+  state.mirrors.forEach((mirror) => {
+    context.save();
+    context.translate(mirror.x, mirror.y);
+    context.rotate(mirror.angle);
+    context.strokeStyle = mirror.active ? "#66e7ef" : "#d99a45";
+    context.shadowColor = context.strokeStyle;
+    context.shadowBlur = mirror.active ? 12 : 4;
+    context.lineWidth = 4;
+    context.beginPath();
+    context.moveTo(-28, 0);
+    context.lineTo(28, 0);
+    context.stroke();
+    context.restore();
+  });
+
+  context.lineWidth = 2;
+  state.stressLines.forEach((line) => {
+    context.strokeStyle = `rgba(102, 231, 239, ${line.intensity})`;
+    context.beginPath();
+    context.moveTo(...line.from);
+    context.lineTo(...line.to);
+    context.stroke();
+  });
+
+  state.switches.forEach((switchConfig) => {
+    context.beginPath();
+    context.arc(switchConfig.x, switchConfig.y, 12, 0, Math.PI * 2);
+    context.fillStyle = switchConfig.active ? "#66e7ef" : "#b86f20";
+    context.fill();
+  });
+
+  const centerX = state.polariscope.x;
+  const centerY = state.polariscope.y;
   const gradient = context.createRadialGradient(centerX, centerY, 10, centerX, centerY, 310);
   gradient.addColorStop(0, "rgba(255, 217, 138, 0.28)");
   gradient.addColorStop(1, "rgba(255, 180, 60, 0)");
@@ -82,7 +200,11 @@ function align() {
   ));
   if (difference < 0.18) {
     state.score += 1;
-    state.targetAngle = Math.random() * Math.PI * 2;
+    state.targetAngle = state.filterAngles[state.score % state.filterAngles.length];
+    state.switches.forEach((switchConfig, index) => {
+      const activeSwitches = (state.score - 1) % state.switches.length + 1;
+      switchConfig.active = index < activeSwitches;
+    });
     state.pulse = 1;
   } else {
     state.score = Math.max(0, state.score - 1);
@@ -132,8 +254,7 @@ function start() {
   clearInterval(state.timerId);
   state.running = true;
   state.score = 0;
-  state.angle = 0;
-  state.targetAngle = Math.PI / 2;
+  loadLevel(state.levelIndex);
   state.timeLeft = 60;
   winOverlay.hidden = true;
   loseOverlay.hidden = true;
@@ -167,6 +288,7 @@ startButton.addEventListener("click", start);
 restartButton.addEventListener("click", start);
 playAgainButtons.forEach((button) => button.addEventListener("click", start));
 window.addEventListener("resize", resizeCanvas);
+loadLevel(state.levelIndex);
 updateControls();
 resizeCanvas();
 requestAnimationFrame(loop);
