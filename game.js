@@ -25,15 +25,26 @@ const state = {
   pulse: 0,
   timeLeft: 60,
   timerId: null,
+  lastFrameTime: 0,
 };
 
 bestElement.textContent = state.best;
 
-function draw() {
-  context.clearRect(0, 0, canvas.width, canvas.height);
+context.imageSmoothingEnabled = true;
 
-  const centerX = canvas.width / 2;
-  const centerY = canvas.height / 2;
+function resizeCanvas() {
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = 1100 * pixelRatio;
+  canvas.height = 620 * pixelRatio;
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  draw();
+}
+
+function draw() {
+  context.clearRect(0, 0, 1100, 620);
+
+  const centerX = 1100 / 2;
+  const centerY = 620 / 2;
   const gradient = context.createRadialGradient(centerX, centerY, 10, centerX, centerY, 310);
   gradient.addColorStop(0, "rgba(255, 217, 138, 0.28)");
   gradient.addColorStop(1, "rgba(255, 180, 60, 0)");
@@ -98,8 +109,13 @@ function updateControls() {
   stabilityMeter.setAttribute("aria-valuenow", "100");
 }
 
-function loop() {
-  state.pulse *= 0.94;
+function loop(timestamp) {
+  const deltaTime = state.lastFrameTime
+    ? Math.min((timestamp - state.lastFrameTime) / 1000, 0.1)
+    : 0;
+  state.lastFrameTime = timestamp;
+
+  state.pulse = Math.max(0, state.pulse - deltaTime * 0.75);
   draw();
   requestAnimationFrame(loop);
 }
@@ -150,5 +166,7 @@ window.addEventListener("keydown", (event) => {
 startButton.addEventListener("click", start);
 restartButton.addEventListener("click", start);
 playAgainButtons.forEach((button) => button.addEventListener("click", start));
+window.addEventListener("resize", resizeCanvas);
 updateControls();
-loop();
+resizeCanvas();
+requestAnimationFrame(loop);
