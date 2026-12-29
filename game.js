@@ -3,6 +3,13 @@ const context = canvas.getContext("2d");
 const scoreElement = document.querySelector("#score");
 const bestElement = document.querySelector("#best");
 const startButton = document.querySelector("#start-button");
+const restartButton = document.querySelector("#restart-button");
+const rotationValue = document.querySelector("#rotation-value");
+const rotationMarker = document.querySelector("#rotation-marker");
+const stabilityValue = document.querySelector("#stability-value");
+const stabilityFill = document.querySelector("#stability-fill");
+const stabilityMeter = document.querySelector(".stability-meter");
+const switchStatus = document.querySelector("#switch-status");
 
 const state = {
   running: false,
@@ -67,6 +74,17 @@ function align() {
   localStorage.setItem("amber-polariscope-best", String(state.best));
   scoreElement.textContent = state.score;
   bestElement.textContent = state.best;
+  switchStatus.textContent = difference < 0.18 ? "Switch aligned" : "Switch missed";
+}
+
+function updateControls() {
+  const degrees = Math.round(state.angle * 180 / Math.PI);
+  const normalizedDegrees = ((degrees % 360) + 360) % 360;
+  rotationValue.textContent = `${normalizedDegrees}°`;
+  rotationMarker.style.left = `${normalizedDegrees / 360 * 100}%`;
+  stabilityValue.textContent = "100%";
+  stabilityFill.style.width = "100%";
+  stabilityMeter.setAttribute("aria-valuenow", "100");
 }
 
 function loop() {
@@ -93,7 +111,10 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     align();
   }
+  updateControls();
 });
 
 startButton.addEventListener("click", start);
+restartButton.addEventListener("click", start);
+updateControls();
 loop();

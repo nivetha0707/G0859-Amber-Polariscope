@@ -48,6 +48,35 @@
             <button id="start-button" type="button">Begin Sequence</button>
           </section>
         </div>
+
+        <div class="control-panel" aria-label="Polariscope controls">
+          <div class="rotation-control">
+            <div class="control-label">
+              <span>Filter rotation</span>
+              <strong id="rotation-value">0°</strong>
+            </div>
+            <div class="rotation-indicator" aria-hidden="true">
+              <span id="rotation-marker"></span>
+            </div>
+          </div>
+
+          <div class="stability-control">
+            <div class="control-label">
+              <span>Beam stability</span>
+              <strong id="stability-value">100%</strong>
+            </div>
+            <div class="stability-meter" role="meter" aria-label="Beam stability" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <span id="stability-fill"></span>
+            </div>
+          </div>
+
+          <div class="switch-status" aria-label="Switch status">
+            <span class="status-light" aria-hidden="true"></span>
+            <span id="switch-status">Switch ready</span>
+          </div>
+
+          <button id="restart-button" class="restart-button" type="button">Restart sequence</button>
+        </div>
       </section>
 
       <section class="objective" aria-labelledby="objective-title">
