@@ -268,26 +268,79 @@ function getFilterAlignment() {
   return Math.max(0, 1 - difference / Math.PI);
 }
 
+function getMirrorAlignment() {
+  if (!state.mirrors.length) return 0;
+  const alignedMirrors = state.mirrors.filter((mirror) => {
+    const quarterTurns = Math.round(mirror.angle / (Math.PI / 4));
+    return Math.abs(mirror.angle - quarterTurns * (Math.PI / 4)) < 0.04
+      && mirror.active;
+  }).length;
+  return alignedMirrors / state.mirrors.length;
+}
+
+function getOpticalConfiguration() {
+  const filterAlignment = getFilterAlignment();
+  const mirrorAlignment = getMirrorAlignment();
+  const activeSwitches = state.switches.filter((switchConfig) => switchConfig.active).length;
+  const switchAlignment = state.switches.length
+    ? activeSwitches / state.switches.length
+    : 0;
+  const bridgeIllumination = Math.min(
+    1,
+    filterAlignment * 0.55 + mirrorAlignment * 0.3 + switchAlignment * 0.15,
+  );
+  return {
+    filterAlignment,
+    mirrorAlignment,
+    switchAlignment,
+    bridgeIllumination,
+    isCorrect: filterAlignment > 0.94
+      && mirrorAlignment > 0.99
+      && switchAlignment > 0.99,
+  };
+}
+
+function drawOpticalAlignmentFeedback() {
+  const configuration = getOpticalConfiguration();
+  if (!configuration.isCorrect) return;
+
+  context.save();
+  context.strokeStyle = "rgba(102, 231, 239, 0.72)";
+  context.shadowColor = "#66e7ef";
+  context.shadowBlur = 24;
+  context.lineWidth = 3;
+  context.setLineDash([18, 10]);
+  context.lineDashOffset = -performance.now() * 0.025;
+  context.beginPath();
+  context.moveTo(260, 310);
+  context.lineTo(840, 310);
+  context.stroke();
+  context.setLineDash([]);
+  context.restore();
+}
+
 function drawBridge(bridge, alignment) {
+  const opticalConfiguration = getOpticalConfiguration();
+  const illumination = Math.max(alignment, opticalConfiguration.bridgeIllumination);
   context.save();
   context.translate(bridge.x, bridge.y);
   context.rotate(bridge.angle);
 
   const glass = context.createLinearGradient(-bridge.width / 2, 0, bridge.width / 2, 0);
   glass.addColorStop(0, "rgba(255, 226, 173, 0.06)");
-  glass.addColorStop(0.45, `rgba(255, 217, 138, ${0.09 + alignment * 0.16})`);
-  glass.addColorStop(0.72, "rgba(102, 231, 239, 0.10)");
+  glass.addColorStop(0.45, `rgba(255, 217, 138, ${0.09 + illumination * 0.22})`);
+  glass.addColorStop(0.72, `rgba(102, 231, 239, ${0.10 + illumination * 0.22})`);
   glass.addColorStop(1, "rgba(255, 226, 173, 0.05)");
   context.fillStyle = glass;
   context.fillRect(-bridge.width / 2, -bridge.height / 2, bridge.width, bridge.height);
 
-  context.strokeStyle = `rgba(255, 226, 173, ${0.28 + alignment * 0.42})`;
+  context.strokeStyle = `rgba(255, 226, 173, ${0.28 + illumination * 0.42})`;
   context.lineWidth = 2;
   context.strokeRect(-bridge.width / 2, -bridge.height / 2, bridge.width, bridge.height);
 
-  context.strokeStyle = `rgba(255, 180, 60, ${0.18 + alignment * 0.48})`;
+  context.strokeStyle = `rgba(255, 180, 60, ${0.18 + illumination * 0.48})`;
   context.shadowColor = "#ffb43c";
-  context.shadowBlur = 7 + alignment * 12;
+  context.shadowBlur = 7 + illumination * 18;
   context.beginPath();
   context.moveTo(-bridge.width / 2 + 8, -bridge.height / 2 + 2);
   context.lineTo(bridge.width / 2 - 8, -bridge.height / 2 + 2);
@@ -306,14 +359,16 @@ function drawBridge(bridge, alignment) {
 }
 
 function drawStressLines(alignment) {
+  const opticalConfiguration = getOpticalConfiguration();
+  const visibilityFactor = Math.max(alignment, opticalConfiguration.bridgeIllumination);
   state.stressLines.forEach((line, index) => {
     const pulse = 0.5 + Math.sin(performance.now() * 0.0025 + index) * 0.22;
-    const visibility = Math.max(0.05, line.intensity * alignment * pulse);
+    const visibility = Math.max(0.05, line.intensity * visibilityFactor * pulse);
     context.save();
     context.strokeStyle = `rgba(102, 231, 239, ${visibility})`;
     context.shadowColor = "#66e7ef";
     context.shadowBlur = 5 + alignment * 16;
-    context.lineWidth = 1 + alignment * 2.5;
+    context.lineWidth = 1 + visibilityFactor * 2.5;
     context.setLineDash([12, 7]);
     context.lineDashOffset = -performance.now() * 0.018;
     context.beginPath();
@@ -502,6 +557,7 @@ function draw() {
   });
 
   drawStressLines(alignment);
+  drawOpticalAlignmentFeedback();
 
   state.switches.forEach((switchConfig) => {
     context.beginPath();
@@ -568,6 +624,11 @@ function updateControls() {
   stabilityValue.textContent = `${Math.round(alignment * 100)}%`;
   stabilityFill.style.width = `${alignment * 100}%`;
   stabilityMeter.setAttribute("aria-valuenow", String(Math.round(alignment * 100)));
+
+  const configuration = getOpticalConfiguration();
+  if (configuration.isCorrect) {
+    switchStatus.textContent = "Optical configuration aligned";
+  }
 }
 
 function loop(timestamp) {
