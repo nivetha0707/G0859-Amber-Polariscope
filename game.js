@@ -46,24 +46,35 @@ const LEVELS = [
   {
     id: "resin-lab",
     name: "Resin Lab",
-    objective: "Sequence both resin switches and stabilize the beam to escape the lab.",
+    objective: "Synchronize three polariscope nodes and complete the connected resin bridge network.",
     trainingLevel: false,
     hardeningResinDrips: true,
-    targetAlignments: 5,
-    polariscope: { x: 550, y: 310, radius: 96, filterAngle: Math.PI / 4 },
-    filterAngles: [Math.PI / 4, Math.PI * 0.75, Math.PI * 1.25],
+    targetAlignments: 7,
+    beatDuration: 0.95,
+    polariscope: { x: 550, y: 310, radius: 78, filterAngle: Math.PI / 4 },
+    polariscopeNodes: [
+      { x: 550, y: 310, radius: 78, filterAngle: Math.PI / 4, label: "Core" },
+      { x: 335, y: 235, radius: 58, filterAngle: Math.PI / 2, label: "West" },
+      { x: 765, y: 385, radius: 58, filterAngle: Math.PI, label: "East" },
+    ],
+    filterAngles: [Math.PI / 4, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75],
     bridges: [
       { x: 285, y: 250, width: 160, height: 18, angle: Math.PI / 6 },
+      { x: 440, y: 275, width: 150, height: 18, angle: -Math.PI / 12, node: "west-core" },
+      { x: 660, y: 345, width: 150, height: 18, angle: -Math.PI / 12, node: "core-east" },
       { x: 815, y: 370, width: 160, height: 18, angle: -Math.PI / 6 },
     ],
     mirrors: [
       { x: 350, y: 390, angle: Math.PI / 4, targetAngle: Math.PI / 4, active: true, connectedSwitch: "resin-a" },
       { x: 750, y: 230, angle: -Math.PI / 4, targetAngle: -Math.PI / 4, active: true, connectedSwitch: "resin-b" },
+      { x: 550, y: 470, angle: 0, targetAngle: 0, active: false, connectedSwitch: "resin-core" },
     ],
     stressLines: [
       { from: [215, 420], to: [885, 200], intensity: 0.9 },
       { from: [300, 180], to: [800, 440], intensity: 0.55 },
       { from: [550, 145], to: [550, 475], intensity: 0.35 },
+      { from: [335, 235], to: [550, 310], intensity: 0.8 },
+      { from: [550, 310], to: [765, 385], intensity: 0.8 },
     ],
     switches: [
       { id: "resin-a", x: 205, y: 270, active: false },
@@ -90,6 +101,7 @@ const state = {
   feedback: "Awaiting rhythm",
   feedbackUntil: 0,
   polariscope: structuredClone(LEVELS[0].polariscope),
+  polariscopeNodes: structuredClone(LEVELS[0].polariscopeNodes || []),
   filterAngles: [...LEVELS[0].filterAngles],
   bridges: structuredClone(LEVELS[0].bridges),
   mirrors: structuredClone(LEVELS[0].mirrors),
@@ -510,6 +522,59 @@ function drawPolariscope(alignment) {
   context.restore();
 }
 
+function drawAdvancedPolariscopeNodes(alignment) {
+  if (!state.polariscopeNodes.length) return;
+
+  state.polariscopeNodes.forEach((node, index) => {
+    context.save();
+    context.translate(node.x, node.y);
+    context.rotate(node.filterAngle + (state.levelIndex === 1 ? state.angle * 0.45 : 0));
+    context.strokeStyle = index === 0 ? "#66e7ef" : "rgba(255, 217, 138, 0.82)";
+    context.shadowColor = context.strokeStyle;
+    context.shadowBlur = 10 + alignment * 14;
+    context.lineWidth = index === 0 ? 3 : 2;
+    context.beginPath();
+    context.arc(0, 0, node.radius, 0, Math.PI * 2);
+    context.stroke();
+    context.beginPath();
+    context.moveTo(-node.radius * 0.72, 0);
+    context.lineTo(node.radius * 0.72, 0);
+    context.moveTo(0, -node.radius * 0.72);
+    context.lineTo(0, node.radius * 0.72);
+    context.stroke();
+    context.restore();
+
+    context.save();
+    context.fillStyle = "rgba(255, 226, 173, 0.72)";
+    context.font = "600 11px system-ui";
+    context.textAlign = "center";
+    context.fillText(node.label, node.x, node.y + node.radius + 18);
+    context.restore();
+  });
+}
+
+function drawHardeningResinDrips(deltaTime) {
+  if (!state.hardeningResinDrips) return;
+  const dripCount = 5;
+  context.save();
+  context.lineCap = "round";
+  for (let index = 0; index < dripCount; index += 1) {
+    const x = 130 + index * 210;
+    const cycle = (performance.now() * 0.00032 + index * 0.19) % 1;
+    const y = 55 + cycle * 505;
+    const width = 5 + cycle * 8;
+    context.strokeStyle = `rgba(255, 180, 60, ${0.25 + cycle * 0.45})`;
+    context.shadowColor = "#ffb43c";
+    context.shadowBlur = 12;
+    context.lineWidth = width;
+    context.beginPath();
+    context.moveTo(x, y - 30);
+    context.quadraticCurveTo(x + 8, y - 12, x, y);
+    context.stroke();
+  }
+  context.restore();
+}
+
 function drawRhythmIndicator() {
   if (!state.running) return;
   const beatPosition = (state.beatElapsed % state.beatDuration) / state.beatDuration;
@@ -543,6 +608,8 @@ function loadLevel(index) {
   const level = LEVELS[index];
   state.levelIndex = index;
   state.polariscope = structuredClone(level.polariscope);
+  state.polariscopeNodes = structuredClone(level.polariscopeNodes || []);
+  state.beatDuration = level.beatDuration || 1.5;
   state.filterAngles = [...level.filterAngles];
   state.bridges = structuredClone(level.bridges);
   state.mirrors = structuredClone(level.mirrors);
@@ -694,6 +761,7 @@ function draw() {
   });
 
   drawPolariscope(alignment);
+  drawAdvancedPolariscopeNodes(alignment);
   drawRhythmIndicator();
 }
 
@@ -787,6 +855,7 @@ function loop(timestamp) {
   state.pulse = Math.max(0, state.pulse - deltaTime * 0.75);
   updateMirrorAnimation(deltaTime);
   draw();
+  drawHardeningResinDrips(deltaTime);
   drawParticles(deltaTime);
   if (state.feedbackUntil && performance.now() >= state.feedbackUntil) {
     state.feedbackUntil = 0;
@@ -854,6 +923,12 @@ function findSwitchAtPoint(point) {
   );
 }
 
+function findPolariscopeNodeAtPoint(point) {
+  return state.polariscopeNodes.find((node) =>
+    Math.hypot(point.x - node.x, point.y - node.y) <= node.radius + 12
+  );
+}
+
 function activateFocusedSwitch() {
   const activeSwitch = state.switches.find((switchConfig) =>
     switchConfig.id === canvas.dataset.focusedSwitch
@@ -892,11 +967,21 @@ canvas.addEventListener("click", (event) => {
   if (switchConfig) {
     canvas.dataset.focusedSwitch = switchConfig.id;
     toggleConnectedSwitch(switchConfig);
+    return;
+  }
+
+  const node = findPolariscopeNodeAtPoint(canvasPoint(event));
+  if (node) {
+    state.angle = node.filterAngle;
+    updateControls();
   }
 });
 
 canvas.addEventListener("pointermove", (event) => {
-  canvas.style.cursor = findSwitchAtPoint(canvasPoint(event)) ? "pointer" : "crosshair";
+  const point = canvasPoint(event);
+  canvas.style.cursor = findSwitchAtPoint(point) || findPolariscopeNodeAtPoint(point)
+    ? "pointer"
+    : "crosshair";
 });
 
 canvas.addEventListener("pointerleave", () => {
