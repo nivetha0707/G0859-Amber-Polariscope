@@ -31,8 +31,8 @@ const LEVELS = [
       { x: 790, y: 310, width: 170, height: 18, angle: 0 },
     ],
     mirrors: [
-      { x: 375, y: 210, angle: -Math.PI / 4, active: true },
-      { x: 725, y: 410, angle: Math.PI / 4, active: false },
+      { x: 375, y: 210, angle: -Math.PI / 4, targetAngle: -Math.PI / 4, active: true, connectedSwitch: "amber-left" },
+      { x: 725, y: 410, angle: Math.PI / 4, targetAngle: Math.PI / 4, active: false, connectedSwitch: "amber-right" },
     ],
     stressLines: [
       { from: [260, 180], to: [840, 440], intensity: 0.7 },
@@ -54,8 +54,8 @@ const LEVELS = [
       { x: 815, y: 370, width: 160, height: 18, angle: -Math.PI / 6 },
     ],
     mirrors: [
-      { x: 350, y: 390, angle: Math.PI / 4, active: true },
-      { x: 750, y: 230, angle: -Math.PI / 4, active: true },
+      { x: 350, y: 390, angle: Math.PI / 4, targetAngle: Math.PI / 4, active: true, connectedSwitch: "resin-a" },
+      { x: 750, y: 230, angle: -Math.PI / 4, targetAngle: -Math.PI / 4, active: true, connectedSwitch: "resin-b" },
     ],
     stressLines: [
       { from: [215, 420], to: [885, 200], intensity: 0.9 },
@@ -438,6 +438,33 @@ function loadLevel(index) {
   updateControls();
 }
 
+function toggleConnectedSwitch(switchConfig) {
+  switchConfig.active = !switchConfig.active;
+
+  state.mirrors
+    .filter((mirror) => mirror.connectedSwitch === switchConfig.id)
+    .forEach((mirror) => {
+      mirror.active = switchConfig.active;
+      mirror.targetAngle += Math.PI / 4;
+    });
+
+  switchStatus.textContent = switchConfig.active
+    ? `${switchConfig.id} switched on`
+    : `${switchConfig.id} switched off`;
+}
+
+function updateMirrorAnimation(deltaTime) {
+  const rotationSpeed = 3.2;
+  state.mirrors.forEach((mirror) => {
+    const difference = mirror.targetAngle - mirror.angle;
+    if (Math.abs(difference) < 0.001) {
+      mirror.angle = mirror.targetAngle;
+      return;
+    }
+    mirror.angle += difference * Math.min(1, deltaTime * rotationSpeed);
+  });
+}
+
 function resizeCanvas() {
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = 1100 * pixelRatio;
@@ -481,6 +508,17 @@ function draw() {
     context.arc(switchConfig.x, switchConfig.y, 12, 0, Math.PI * 2);
     context.fillStyle = switchConfig.active ? "#66e7ef" : "#b86f20";
     context.fill();
+
+    context.strokeStyle = switchConfig.active ? "#66e7ef" : "rgba(255, 226, 173, 0.45)";
+    context.lineWidth = switchConfig.active ? 3 : 1;
+    context.beginPath();
+    context.arc(switchConfig.x, switchConfig.y, 18, 0, Math.PI * 2);
+    context.stroke();
+
+    context.fillStyle = switchConfig.active ? "#dfffff" : "#160d08";
+    context.beginPath();
+    context.arc(switchConfig.x, switchConfig.y, 5, 0, Math.PI * 2);
+    context.fill();
   });
 
   drawPolariscope(alignment);
@@ -498,7 +536,8 @@ function align() {
     state.targetAngle = state.filterAngles[state.score % state.filterAngles.length];
     state.switches.forEach((switchConfig, index) => {
       const activeSwitches = (state.score - 1) % state.switches.length + 1;
-      switchConfig.active = index < activeSwitches;
+      const shouldBeActive = index < activeSwitches;
+      if (switchConfig.active !== shouldBeActive) toggleConnectedSwitch(switchConfig);
     });
     state.pulse = 1;
   } else {
@@ -538,6 +577,7 @@ function loop(timestamp) {
   state.lastFrameTime = timestamp;
 
   state.pulse = Math.max(0, state.pulse - deltaTime * 0.75);
+  updateMirrorAnimation(deltaTime);
   draw();
   drawParticles(deltaTime);
   requestAnimationFrame(loop);
@@ -583,6 +623,21 @@ window.addEventListener("keydown", (event) => {
     align();
   }
   updateControls();
+});
+
+canvas.addEventListener("click", (event) => {
+  if (!state.running) return;
+
+  const bounds = canvas.getBoundingClientRect();
+  const scaleX = 1100 / bounds.width;
+  const scaleY = 620 / bounds.height;
+  const clickX = (event.clientX - bounds.left) * scaleX;
+  const clickY = (event.clientY - bounds.top) * scaleY;
+
+  state.switches.forEach((switchConfig) => {
+    const distance = Math.hypot(clickX - switchConfig.x, clickY - switchConfig.y);
+    if (distance <= 24) toggleConnectedSwitch(switchConfig);
+  });
 });
 
 startButton.addEventListener("click", start);
