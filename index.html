@@ -9,19 +9,50 @@
   </head>
   <body>
     <main class="game-shell">
-      <header>
+      <header class="game-header">
         <p class="eyebrow">2D Rhythm Puzzle</p>
         <h1>Amber Polariscope</h1>
         <p class="subtitle">Align the amber light to the pulse.</p>
+
+        <div class="level-indicator" aria-label="Current level">
+          <span class="level-label">Cavern</span>
+          <strong id="level">Level 1</strong>
+        </div>
       </header>
 
-      <section class="game-panel" aria-label="Amber Polariscope game">
-        <canvas id="game" width="800" height="450"></canvas>
-        <div class="hud" aria-live="polite">
-          <span>Score: <strong id="score">0</strong></span>
-          <span>Best: <strong id="best">0</strong></span>
+      <section class="game-panel" aria-labelledby="game-title">
+        <h2 id="game-title" class="visually-hidden">Amber cavern play area</h2>
+
+        <div class="canvas-container">
+          <canvas id="game" width="800" height="450" aria-label="Amber rhythm puzzle game canvas">
+            Your browser does not support the canvas element.
+          </canvas>
+
+          <div class="hud" aria-live="polite">
+            <div class="score-panel" aria-label="Score">
+              <span>Score</span>
+              <strong id="score">0</strong>
+              <small>Best <span id="best">0</span></small>
+            </div>
+
+            <div class="timer-display" aria-label="Time remaining">
+              <span>Time</span>
+              <strong id="timer">60</strong>
+            </div>
+          </div>
+
+          <section class="start-screen" id="start-screen" aria-labelledby="start-title">
+            <p class="eyebrow">Amber Cavern</p>
+            <h2 id="start-title">Enter the rhythm</h2>
+            <p>Rotate the polariscope and align the amber beam with each cavern pulse.</p>
+            <button id="start-button" type="button">Begin Sequence</button>
+          </section>
         </div>
-        <button id="start-button" type="button">Begin Sequence</button>
+      </section>
+
+      <section class="objective" aria-labelledby="objective-title">
+        <h2 id="objective-title">Objective</h2>
+        <p>Align the beam when the pulse reaches the target to clear the cavern.</p>
       </section>
 
       <footer>
