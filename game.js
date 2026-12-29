@@ -100,6 +100,11 @@ const state = {
   beatIndex: 0,
   feedback: "Awaiting rhythm",
   feedbackUntil: 0,
+  stability: 100,
+  resinCritical: false,
+  hazardWarningUntil: 0,
+  resinDrips: [],
+  resinSpawnElapsed: 0,
   polariscope: structuredClone(LEVELS[0].polariscope),
   polariscopeNodes: structuredClone(LEVELS[0].polariscopeNodes || []),
   filterAngles: [...LEVELS[0].filterAngles],
@@ -402,6 +407,19 @@ function drawBridge(bridge, alignment) {
     context.stroke();
   }
   context.restore();
+
+  if (bridge.obstructed) {
+    context.save();
+    context.strokeStyle = "rgba(184, 111, 32, 0.92)";
+    context.lineWidth = 12;
+    context.shadowColor = "#b86f20";
+    context.shadowBlur = 18;
+    context.beginPath();
+    context.moveTo(bridge.x - bridge.width / 2, bridge.y);
+    context.lineTo(bridge.x + bridge.width / 2, bridge.y);
+    context.stroke();
+    context.restore();
+  }
 }
 
 function drawStressLines(alignment) {
@@ -553,26 +571,96 @@ function drawAdvancedPolariscopeNodes(alignment) {
   });
 }
 
-function drawHardeningResinDrips(deltaTime) {
+function spawnResinDrip() {
+  const bridgeTargets = state.bridges.filter((bridge) => !bridge.completed);
+  const target = bridgeTargets[Math.floor(Math.random() * bridgeTargets.length)]
+    || state.bridges[0];
+  if (!target) return;
+
+  state.resinDrips.push({
+    x: target.x + (Math.random() - 0.5) * target.width * 0.7,
+    y: 45,
+    length: 34 + Math.random() * 26,
+    speed: 72 + Math.random() * 38,
+    width: 5 + Math.random() * 5,
+    targetBridge: target,
+    collided: false,
+  });
+  state.hazardWarningUntil = performance.now() + 1200;
+  setFeedback("Resin hazard incoming", 1.2);
+}
+
+function updateResinDrips(deltaTime) {
+  if (!state.hardeningResinDrips || !state.running) return;
+
+  state.resinSpawnElapsed += deltaTime;
+  if (state.resinSpawnElapsed >= 3.2) {
+    state.resinSpawnElapsed = 0;
+    spawnResinDrip();
+  }
+
+  state.resinDrips.forEach((drip) => {
+    drip.y += drip.speed * deltaTime;
+    const bridge = drip.targetBridge;
+    const bridgeTop = bridge.y - bridge.height / 2;
+    const bridgeBottom = bridge.y + bridge.height / 2;
+    const withinBridgeX = Math.abs(drip.x - bridge.x) <= bridge.width / 2;
+    const hitBridge = withinBridgeX
+      && drip.y + drip.length >= bridgeTop
+      && drip.y <= bridgeBottom;
+
+    if (hitBridge && !drip.collided) {
+      drip.collided = true;
+      bridge.active = false;
+      bridge.illuminationProgress = Math.max(0, (bridge.illuminationProgress || 0) - 0.35);
+      bridge.obstructed = true;
+      state.stability = Math.max(0, state.stability - 22);
+      setFeedback("Stability impact", 1.1);
+    }
+
+    if (drip.collided && bridge.obstructed) {
+      bridge.obstructedDuration = (bridge.obstructedDuration || 0) + deltaTime;
+      if (bridge.obstructedDuration >= 2.5) {
+        bridge.obstructed = false;
+        bridge.obstructedDuration = 0;
+      }
+    }
+
+    if (drip.y > 625) drip.collided = true;
+  });
+
+  state.resinDrips = state.resinDrips.filter((drip) => drip.y <= 625 + drip.length);
+  if (state.stability <= 0) {
+    state.resinCritical = true;
+    finish(false);
+  }
+}
+
+function drawHardeningResinDrips() {
   if (!state.hardeningResinDrips) return;
-  const dripCount = 5;
   context.save();
   context.lineCap = "round";
-  for (let index = 0; index < dripCount; index += 1) {
-    const x = 130 + index * 210;
-    const cycle = (performance.now() * 0.00032 + index * 0.19) % 1;
-    const y = 55 + cycle * 505;
-    const width = 5 + cycle * 8;
-    context.strokeStyle = `rgba(255, 180, 60, ${0.25 + cycle * 0.45})`;
+  state.resinDrips.forEach((drip) => {
+    context.strokeStyle = drip.collided ? "rgba(184, 111, 32, 0.78)" : "rgba(255, 180, 60, 0.88)";
     context.shadowColor = "#ffb43c";
-    context.shadowBlur = 12;
-    context.lineWidth = width;
+    context.shadowBlur = 16;
+    context.lineWidth = drip.width;
     context.beginPath();
-    context.moveTo(x, y - 30);
-    context.quadraticCurveTo(x + 8, y - 12, x, y);
+    context.moveTo(drip.x, drip.y - drip.length);
+    context.quadraticCurveTo(drip.x + 7, drip.y - drip.length * 0.45, drip.x, drip.y);
     context.stroke();
-  }
+  });
   context.restore();
+
+  if (state.hazardWarningUntil > performance.now()) {
+    const warningPulse = 0.5 + Math.sin(performance.now() * 0.012) * 0.5;
+    context.save();
+    context.fillStyle = `rgba(102, 231, 239, ${warningPulse})`;
+    context.font = "700 16px system-ui";
+    context.textAlign = "center";
+    context.fillText("RESIN HAZARD", 550, 95);
+    context.restore();
+  }
 }
 
 function drawRhythmIndicator() {
@@ -647,7 +735,7 @@ function updateBridgeProgress() {
   });
 
   state.bridges.forEach((bridge) => {
-    if (bridge.active) {
+    if (bridge.active && !bridge.obstructed) {
       bridge.illuminationProgress = Math.min(
         1,
         (bridge.illuminationProgress || 0) + 0.025,
@@ -826,9 +914,9 @@ function updateControls() {
   stabilityMeter.setAttribute("aria-valuenow", "100");
 
   const alignment = getFilterAlignment();
-  stabilityValue.textContent = `${Math.round(alignment * 100)}%`;
-  stabilityFill.style.width = `${alignment * 100}%`;
-  stabilityMeter.setAttribute("aria-valuenow", String(Math.round(alignment * 100)));
+  stabilityValue.textContent = `${Math.round(state.stability)}%`;
+  stabilityFill.style.width = `${state.stability}%`;
+  stabilityMeter.setAttribute("aria-valuenow", String(Math.round(state.stability)));
 
   const configuration = getOpticalConfiguration();
   if (configuration.isCorrect) {
@@ -854,8 +942,9 @@ function loop(timestamp) {
   }
   state.pulse = Math.max(0, state.pulse - deltaTime * 0.75);
   updateMirrorAnimation(deltaTime);
+  updateResinDrips(deltaTime);
   draw();
-  drawHardeningResinDrips(deltaTime);
+  drawHardeningResinDrips();
   drawParticles(deltaTime);
   if (state.feedbackUntil && performance.now() >= state.feedbackUntil) {
     state.feedbackUntil = 0;
@@ -868,6 +957,8 @@ function finish(won) {
   state.running = false;
   clearInterval(state.timerId);
   state.timerId = null;
+  if (state.resinCritical) loseOverlay.querySelector("p:not(.eyebrow)").textContent =
+    "Critical resin hardening occurred. Restore stability and reconnect the bridge network.";
   (won ? winOverlay : loseOverlay).hidden = false;
   switchStatus.textContent = won ? "Cavern restored" : "Sequence expired";
 }
@@ -879,6 +970,11 @@ function start() {
   state.beatElapsed = 0;
   state.beatIndex = 0;
   state.feedbackUntil = 0;
+  state.stability = 100;
+  state.resinCritical = false;
+  state.hazardWarningUntil = 0;
+  state.resinDrips = [];
+  state.resinSpawnElapsed = 0;
   loadLevel(state.levelIndex);
   state.objectiveProgress = 0;
   state.bridges.forEach((bridge) => {
