@@ -23,30 +23,33 @@ const LEVELS = [
   {
     id: "amber-chamber",
     name: "Amber Chamber",
-    objective: "Align the beam when the pulse reaches the target to clear the amber chamber.",
+    objective: "Training: align the beam at the pulse and activate both bridge switches.",
+    trainingLevel: true,
+    hardeningResinDrips: false,
+    targetAlignments: 2,
     polariscope: { x: 550, y: 310, radius: 96, filterAngle: 0 },
-    filterAngles: [0, Math.PI / 2, Math.PI],
+    filterAngles: [0, Math.PI / 2],
     bridges: [
-      { x: 310, y: 310, width: 170, height: 18, angle: 0 },
-      { x: 790, y: 310, width: 170, height: 18, angle: 0 },
+      { x: 310, y: 310, width: 170, height: 18, angle: 0, node: "left" },
+      { x: 790, y: 310, width: 170, height: 18, angle: 0, node: "right" },
     ],
-    mirrors: [
-      { x: 375, y: 210, angle: -Math.PI / 4, targetAngle: -Math.PI / 4, active: true, connectedSwitch: "amber-left" },
-      { x: 725, y: 410, angle: Math.PI / 4, targetAngle: Math.PI / 4, active: false, connectedSwitch: "amber-right" },
-    ],
+    mirrors: [],
     stressLines: [
-      { from: [260, 180], to: [840, 440], intensity: 0.7 },
-      { from: [840, 180], to: [260, 440], intensity: 0.45 },
+      { from: [550, 310], to: [310, 310], intensity: 0.72 },
+      { from: [550, 310], to: [790, 310], intensity: 0.72 },
     ],
     switches: [
-      { id: "amber-left", x: 230, y: 310, active: false },
-      { id: "amber-right", x: 870, y: 310, active: false },
+      { id: "amber-left", x: 230, y: 310, active: false, node: "left" },
+      { id: "amber-right", x: 870, y: 310, active: false, node: "right" },
     ],
   },
   {
     id: "resin-lab",
     name: "Resin Lab",
     objective: "Sequence both resin switches and stabilize the beam to escape the lab.",
+    trainingLevel: false,
+    hardeningResinDrips: true,
+    targetAlignments: 5,
     polariscope: { x: 550, y: 310, radius: 96, filterAngle: Math.PI / 4 },
     filterAngles: [Math.PI / 4, Math.PI * 0.75, Math.PI * 1.25],
     bridges: [
@@ -153,6 +156,20 @@ function drawCaveWalls() {
     context.lineTo(x - 18, 185);
     context.lineTo(x + 22, 275);
     context.stroke();
+  }
+
+  function drawTrainingGuides() {
+    if (!LEVELS[state.levelIndex].trainingLevel) return;
+
+    context.save();
+    context.fillStyle = "rgba(255, 217, 138, 0.68)";
+    context.font = "600 15px system-ui";
+    context.textAlign = "center";
+    context.fillText("NODE 1", 230, 270);
+    context.fillText("NODE 2", 870, 270);
+    context.fillStyle = "rgba(102, 231, 239, 0.72)";
+    context.fillText("Align beam", 550, 210);
+    context.restore();
   }
   for (let x = 840; x < 1080; x += 62) {
     context.beginPath();
@@ -531,6 +548,8 @@ function loadLevel(index) {
   state.mirrors = structuredClone(level.mirrors);
   state.stressLines = structuredClone(level.stressLines);
   state.switches = structuredClone(level.switches);
+  state.targetAlignments = level.targetAlignments;
+  state.hardeningResinDrips = level.hardeningResinDrips;
   state.bridges = state.bridges.map((bridge) => ({
     ...bridge,
     active: false,
@@ -552,7 +571,9 @@ function updateBridgeProgress() {
   ).length;
 
   state.bridges.forEach((bridge, index) => {
+    const requiredSwitch = state.switches[index];
     bridge.active = configuration.isCorrect
+      && (!requiredSwitch || requiredSwitch.active)
       && activeStressLines > 0
       && index < Math.ceil(configuration.bridgeIllumination * state.bridges.length);
     bridge.completed = bridge.active && bridge.illuminationProgress >= 1;
@@ -632,6 +653,7 @@ function draw() {
   drawFossils();
   drawCrystals();
   drawRadialLighting();
+  drawTrainingGuides();
 
   state.bridges.forEach((bridge) => drawBridge(bridge, alignment));
 
@@ -721,7 +743,7 @@ function align() {
   localStorage.setItem("amber-polariscope-best", String(state.best));
   scoreElement.textContent = state.score;
   bestElement.textContent = state.best;
-  if (state.score >= 5) {
+  if (state.score >= state.targetAlignments) {
     finish(true);
   }
 }
