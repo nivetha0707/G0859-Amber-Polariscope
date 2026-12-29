@@ -10,6 +10,11 @@ const stabilityValue = document.querySelector("#stability-value");
 const stabilityFill = document.querySelector("#stability-fill");
 const stabilityMeter = document.querySelector(".stability-meter");
 const switchStatus = document.querySelector("#switch-status");
+const timerElement = document.querySelector("#timer");
+const startScreen = document.querySelector("#start-screen");
+const winOverlay = document.querySelector("#win-overlay");
+const loseOverlay = document.querySelector("#lose-overlay");
+const playAgainButtons = document.querySelectorAll(".play-again-button");
 
 const state = {
   running: false,
@@ -18,6 +23,8 @@ const state = {
   angle: 0,
   targetAngle: 0,
   pulse: 0,
+  timeLeft: 60,
+  timerId: null,
 };
 
 bestElement.textContent = state.best;
@@ -75,6 +82,10 @@ function align() {
   scoreElement.textContent = state.score;
   bestElement.textContent = state.best;
   switchStatus.textContent = difference < 0.18 ? "Switch aligned" : "Switch missed";
+
+  if (state.score >= 5) {
+    finish(true);
+  }
 }
 
 function updateControls() {
@@ -93,13 +104,35 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
+function finish(won) {
+  state.running = false;
+  clearInterval(state.timerId);
+  state.timerId = null;
+  (won ? winOverlay : loseOverlay).hidden = false;
+  switchStatus.textContent = won ? "Cavern restored" : "Sequence expired";
+}
+
 function start() {
+  clearInterval(state.timerId);
   state.running = true;
   state.score = 0;
   state.angle = 0;
   state.targetAngle = Math.PI / 2;
+  state.timeLeft = 60;
+  winOverlay.hidden = true;
+  loseOverlay.hidden = true;
+  startScreen.hidden = true;
   scoreElement.textContent = "0";
-  startButton.hidden = true;
+  timerElement.textContent = String(state.timeLeft);
+  switchStatus.textContent = "Switch ready";
+  updateControls();
+
+  state.timerId = setInterval(() => {
+    if (!state.running) return;
+    state.timeLeft -= 1;
+    timerElement.textContent = String(Math.max(0, state.timeLeft));
+    if (state.timeLeft <= 0) finish(false);
+  }, 1000);
 }
 
 window.addEventListener("keydown", (event) => {
@@ -116,5 +149,6 @@ window.addEventListener("keydown", (event) => {
 
 startButton.addEventListener("click", start);
 restartButton.addEventListener("click", start);
+playAgainButtons.forEach((button) => button.addEventListener("click", start));
 updateControls();
 loop();

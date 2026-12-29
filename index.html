@@ -42,10 +42,35 @@
           </div>
 
           <section class="start-screen" id="start-screen" aria-labelledby="start-title">
-            <p class="eyebrow">Amber Cavern</p>
-            <h2 id="start-title">Enter the rhythm</h2>
-            <p>Rotate the polariscope and align the amber beam with each cavern pulse.</p>
-            <button id="start-button" type="button">Begin Sequence</button>
+            <div class="start-screen-card">
+              <p class="eyebrow">Amber Cavern</p>
+              <h2 id="start-title">Enter the rhythm</h2>
+              <p class="intro-copy">The ancient amber is fading. Rotate the polariscope until the beam reaches the cavern's pulse.</p>
+              <ol class="instruction-list" aria-label="Game instructions">
+                <li><span>01</span> Use Left/Right or A/D to rotate.</li>
+                <li><span>02</span> Press Space to align the beam.</li>
+                <li><span>03</span> Complete five alignments before time expires.</li>
+              </ol>
+              <button id="start-button" type="button">Play Amber Polariscope</button>
+            </div>
+          </section>
+
+          <section class="result-overlay" id="win-overlay" aria-labelledby="win-title" hidden>
+            <div class="result-card">
+              <p class="eyebrow">Cavern restored</p>
+              <h2 id="win-title">Light recovered</h2>
+              <p>The amber resonance is stable. The cavern has awakened.</p>
+              <button class="play-again-button" type="button">Play again</button>
+            </div>
+          </section>
+
+          <section class="result-overlay" id="lose-overlay" aria-labelledby="lose-title" hidden>
+            <div class="result-card result-card--lost">
+              <p class="eyebrow">Resonance failed</p>
+              <h2 id="lose-title">The light fades</h2>
+              <p>The cavern's pulse was lost. Recalibrate and try the sequence again.</p>
+              <button class="play-again-button" type="button">Try again</button>
+            </div>
           </section>
         </div>
 
@@ -79,8 +104,9 @@
         </div>
       </section>
 
-      <section class="objective" aria-labelledby="objective-title">
-        <h2 id="objective-title">Objective</h2>
+      <section class="objective objective-card" aria-labelledby="objective-title">
+        <p class="eyebrow">Mission objective</p>
+        <h2 id="objective-title">Restore the amber resonance</h2>
         <p>Align the beam when the pulse reaches the target to clear the cavern.</p>
       </section>
 
