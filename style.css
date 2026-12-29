@@ -1,14 +1,33 @@
 :root {
   color-scheme: dark;
-  --ink: #fff7db;
-  --amber: #ffb43c;
-  --amber-bright: #ffd98a;
-  --deep: #160d08;
-  --panel: #24140c;
+
+  --fossilized-amber: #b86f20;
+  --fossilized-amber-light: #d99a45;
+  --dark-cavern: #100906;
+  --dark-cavern-deep: #080504;
+  --glowing-gold: #ffd98a;
+  --glowing-gold-hot: #ffb43c;
+  --transparent-glass: rgba(255, 226, 173, 0.12);
+  --glass-border: rgba(255, 226, 173, 0.32);
+  --cyan-stress-line: #66e7ef;
+  --cyan-stress-glow: rgba(102, 231, 239, 0.45);
+  --text-primary: #fff7db;
+  --text-muted: #d6c6a8;
+
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: var(--dark-cavern-deep);
+  font-family: var(--font-ui);
 }
 
 body {
@@ -18,10 +37,31 @@ body {
   place-items: center;
   overflow-x: hidden;
   background:
-    radial-gradient(circle at 50% 20%, rgba(255, 180, 60, 0.18), transparent 32rem),
-    var(--deep);
-  color: var(--ink);
-  font-family: Georgia, "Times New Roman", serif;
+    radial-gradient(circle at 50% 18%, rgba(255, 180, 60, 0.18), transparent 34rem),
+    linear-gradient(180deg, #1d100a 0%, var(--dark-cavern-deep) 100%);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  line-height: 1.5;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+h1,
+h2,
+p {
+  margin-top: 0;
+}
+
+h1,
+h2,
+.subtitle,
+.objective {
+  font-family: var(--font-display);
 }
 
 .game-shell {
@@ -30,14 +70,15 @@ body {
   text-align: center;
 }
 
-header {
+.game-header {
+  position: relative;
   margin-bottom: 1.25rem;
 }
 
 .eyebrow {
   margin: 0;
-  color: var(--amber);
-  font-family: system-ui, sans-serif;
+  color: var(--glowing-gold-hot);
+  font-family: var(--font-ui);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.22em;
@@ -51,63 +92,197 @@ h1 {
   text-shadow: 0 0 24px rgba(255, 180, 60, 0.28);
 }
 
-.subtitle,
-footer {
-  color: #d6c6a8;
+.subtitle {
+  color: var(--text-muted);
   font-style: italic;
 }
 
-.game-panel {
+.level-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 0.35rem 0.75rem;
+  background: var(--transparent-glass);
+  backdrop-filter: blur(8px);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.level-indicator strong {
+  color: var(--glowing-gold);
+}
+
+.game-panel,
+.canvas-container {
   position: relative;
+}
+
+.game-panel {
   overflow: hidden;
-  border: 1px solid rgba(255, 180, 60, 0.45);
+  border: 1px solid var(--glass-border);
   border-radius: 18px;
-  background: var(--panel);
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+  background: var(--transparent-glass);
+  box-shadow:
+    0 24px 80px rgba(0, 0, 0, 0.55),
+    inset 0 0 30px rgba(255, 180, 60, 0.08);
+}
+
+.canvas-container {
+  isolation: isolate;
 }
 
 canvas {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
-  background: #100906;
+  background:
+    radial-gradient(circle at center, rgba(184, 111, 32, 0.17), transparent 55%),
+    var(--dark-cavern);
 }
 
 .hud {
   position: absolute;
+  z-index: 2;
   inset: 1rem 1rem auto;
   display: flex;
   justify-content: space-between;
-  font-family: system-ui, sans-serif;
-  font-size: 0.9rem;
+  font-family: var(--font-ui);
   pointer-events: none;
 }
 
-button {
+.score-panel,
+.timer-display {
+  min-width: 6.5rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: 0.45rem 0.65rem;
+  background: rgba(8, 5, 4, 0.72);
+  backdrop-filter: blur(8px);
+  text-align: left;
+}
+
+.score-panel span,
+.timer-display span {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.score-panel strong,
+.timer-display strong {
+  color: var(--glowing-gold);
+  font-size: 1.25rem;
+}
+
+.score-panel small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.65rem;
+}
+
+.timer-display {
+  border-color: var(--cyan-stress-glow);
+  box-shadow: inset 0 0 12px var(--cyan-stress-glow);
+  text-align: right;
+}
+
+.timer-display strong {
+  color: var(--cyan-stress-line);
+  text-shadow: 0 0 10px var(--cyan-stress-glow);
+}
+
+.start-screen {
   position: absolute;
-  left: 50%;
-  bottom: 1.25rem;
-  transform: translateX(-50%);
-  border: 1px solid var(--amber-bright);
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.65rem;
+  padding: 2.5rem;
+  background: rgba(8, 5, 4, 0.88);
+  backdrop-filter: blur(6px);
+  transition: opacity 220ms ease, visibility 220ms ease;
+}
+
+.start-screen:has(#start-button[hidden]) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.start-screen h2 {
+  margin: 0;
+  color: var(--glowing-gold);
+  font-size: clamp(2rem, 6vw, 3.5rem);
+}
+
+.start-screen p:not(.eyebrow) {
+  max-width: 34rem;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+button {
+  border: 1px solid var(--glowing-gold);
   border-radius: 999px;
   padding: 0.7rem 1.3rem;
-  background: rgba(22, 13, 8, 0.88);
-  color: var(--ink);
-  font: inherit;
+  background: var(--dark-cavern);
+  color: var(--text-primary);
   font-weight: 700;
   cursor: pointer;
+  box-shadow: 0 0 18px rgba(255, 180, 60, 0.18);
 }
 
 button:hover,
 button:focus-visible {
-  background: var(--amber);
-  color: var(--deep);
-  outline: none;
+  background: var(--glowing-gold-hot);
+  color: var(--dark-cavern-deep);
+  outline: 2px solid var(--cyan-stress-line);
+  outline-offset: 3px;
+}
+
+.objective {
+  margin: 1.25rem auto 0;
+  max-width: 42rem;
+  color: var(--text-muted);
+}
+
+.objective h2 {
+  margin-bottom: 0.25rem;
+  color: var(--fossilized-amber-light);
+  font-size: 1.15rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.objective p {
+  margin-bottom: 0;
+  font-style: italic;
 }
 
 footer p {
   margin: 1rem 0 0;
+  color: var(--text-muted);
   font-size: 0.9rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @media (max-width: 600px) {
@@ -117,5 +292,9 @@ footer p {
 
   .hud {
     inset: 0.65rem 0.65rem auto;
+  }
+
+  .start-screen {
+    padding: 1.25rem;
   }
 }
