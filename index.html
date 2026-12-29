@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Amber Polariscope - a 2D rhythm puzzle game">
+    <title>Amber Polariscope</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <main class="game-shell">
+      <header>
+        <p class="eyebrow">2D Rhythm Puzzle</p>
+        <h1>Amber Polariscope</h1>
+        <p class="subtitle">Align the amber light to the pulse.</p>
+      </header>
+
+      <section class="game-panel" aria-label="Amber Polariscope game">
+        <canvas id="game" width="800" height="450"></canvas>
+        <div class="hud" aria-live="polite">
+          <span>Score: <strong id="score">0</strong></span>
+          <span>Best: <strong id="best">0</strong></span>
+        </div>
+        <button id="start-button" type="button">Begin Sequence</button>
+      </section>
+
+      <footer>
+        <p>Use Left/Right or A/D to rotate. Press Space to align.</p>
+      </footer>
+    </main>
+
+    <script src="game.js"></script>
+  </body>
+</html>
