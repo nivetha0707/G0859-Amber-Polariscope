@@ -93,6 +93,173 @@ bestElement.textContent = state.best;
 
 context.imageSmoothingEnabled = true;
 
+const atmosphericParticles = Array.from({ length: 54 }, (_, index) => ({
+  x: (index * 137.3) % 1100,
+  y: (index * 83.7) % 620,
+  radius: 1 + (index % 4) * 0.55,
+  speed: 5 + (index % 7) * 3,
+  drift: ((index % 9) - 4) * 0.55,
+  alpha: 0.18 + (index % 5) * 0.11,
+}));
+
+function drawCaveWalls() {
+  const wallGradient = context.createLinearGradient(0, 0, 0, 620);
+  wallGradient.addColorStop(0, "#080504");
+  wallGradient.addColorStop(0.38, "#1a0d08");
+  wallGradient.addColorStop(1, "#080504");
+  context.fillStyle = wallGradient;
+  context.fillRect(0, 0, 1100, 620);
+
+  context.fillStyle = "#120907";
+  context.beginPath();
+  context.moveTo(0, 0);
+  context.lineTo(165, 0);
+  context.lineTo(210, 75);
+  context.lineTo(160, 145);
+  context.lineTo(225, 220);
+  context.lineTo(170, 305);
+  context.lineTo(215, 395);
+  context.lineTo(150, 490);
+  context.lineTo(185, 620);
+  context.lineTo(0, 620);
+  context.closePath();
+  context.fill();
+
+  context.beginPath();
+  context.moveTo(1100, 0);
+  context.lineTo(935, 0);
+  context.lineTo(890, 80);
+  context.lineTo(940, 150);
+  context.lineTo(875, 235);
+  context.lineTo(930, 320);
+  context.lineTo(885, 410);
+  context.lineTo(950, 510);
+  context.lineTo(915, 620);
+  context.lineTo(1100, 620);
+  context.closePath();
+  context.fill();
+
+  context.strokeStyle = "rgba(184, 111, 32, 0.22)";
+  context.lineWidth = 3;
+  for (let x = 35; x < 260; x += 56) {
+    context.beginPath();
+    context.moveTo(x, 0);
+    context.lineTo(x + 38, 95);
+    context.lineTo(x - 18, 185);
+    context.lineTo(x + 22, 275);
+    context.stroke();
+  }
+  for (let x = 840; x < 1080; x += 62) {
+    context.beginPath();
+    context.moveTo(x, 620);
+    context.lineTo(x - 35, 515);
+    context.lineTo(x + 24, 420);
+    context.lineTo(x - 18, 330);
+    context.stroke();
+  }
+}
+
+function drawResinFormation(x, y, scale, glow) {
+  context.save();
+  context.translate(x, y);
+  context.scale(scale, scale);
+  const resinGradient = context.createRadialGradient(0, 0, 5, 0, 0, 58);
+  resinGradient.addColorStop(0, "#ffd98a");
+  resinGradient.addColorStop(0.28, "#e79b34");
+  resinGradient.addColorStop(0.72, "rgba(184, 111, 32, 0.72)");
+  resinGradient.addColorStop(1, "rgba(184, 111, 32, 0)");
+  context.shadowBlur = glow;
+  context.shadowColor = "#ffb43c";
+  context.fillStyle = resinGradient;
+  context.beginPath();
+  context.moveTo(-42, 32);
+  context.quadraticCurveTo(-48, -12, -18, -40);
+  context.quadraticCurveTo(2, -58, 20, -34);
+  context.quadraticCurveTo(52, 0, 38, 35);
+  context.quadraticCurveTo(0, 50, -42, 32);
+  context.fill();
+  context.restore();
+}
+
+function drawFossils() {
+  context.save();
+  context.strokeStyle = "rgba(255, 226, 173, 0.16)";
+  context.fillStyle = "rgba(255, 226, 173, 0.08)";
+  context.lineWidth = 5;
+
+  context.beginPath();
+  context.ellipse(125, 355, 48, 22, -0.28, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+  context.beginPath();
+  context.moveTo(88, 348);
+  context.lineTo(58, 322);
+  context.moveTo(98, 372);
+  context.lineTo(72, 402);
+  context.stroke();
+
+  context.beginPath();
+  context.ellipse(975, 225, 42, 18, 0.34, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+  context.restore();
+}
+
+function drawCrystals() {
+  const crystalData = [
+    [80, 525, 34, 82, -0.18],
+    [118, 545, 26, 60, 0.12],
+    [985, 500, 38, 95, 0.16],
+    [1030, 520, 24, 68, -0.12],
+  ];
+
+  crystalData.forEach(([x, y, width, height, angle]) => {
+    context.save();
+    context.translate(x, y);
+    context.rotate(angle);
+    const crystalGradient = context.createLinearGradient(-width / 2, 0, width / 2, 0);
+    crystalGradient.addColorStop(0, "rgba(102, 231, 239, 0.12)");
+    crystalGradient.addColorStop(0.5, "rgba(102, 231, 239, 0.55)");
+    crystalGradient.addColorStop(1, "rgba(255, 226, 173, 0.18)");
+    context.fillStyle = crystalGradient;
+    context.beginPath();
+    context.moveTo(0, -height);
+    context.lineTo(width / 2, 0);
+    context.lineTo(0, height * 0.28);
+    context.lineTo(-width / 2, 0);
+    context.closePath();
+    context.fill();
+    context.restore();
+  });
+}
+
+function drawParticles(deltaTime) {
+  atmosphericParticles.forEach((particle) => {
+    particle.y -= particle.speed * deltaTime;
+    particle.x += particle.drift * deltaTime;
+    if (particle.y < -5) particle.y = 625;
+    if (particle.x < -5) particle.x = 1105;
+    if (particle.x > 1105) particle.x = -5;
+
+    context.beginPath();
+    context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+    context.fillStyle = `rgba(255, 217, 138, ${particle.alpha})`;
+    context.shadowColor = "#ffb43c";
+    context.shadowBlur = 8;
+    context.fill();
+  });
+  context.shadowBlur = 0;
+}
+
+function drawRadialLighting() {
+  const lighting = context.createRadialGradient(550, 310, 60, 550, 310, 470);
+  lighting.addColorStop(0, "rgba(255, 180, 60, 0.13)");
+  lighting.addColorStop(0.55, "rgba(184, 111, 32, 0.07)");
+  lighting.addColorStop(1, "rgba(8, 5, 4, 0)");
+  context.fillStyle = lighting;
+  context.fillRect(0, 0, 1100, 620);
+}
+
 function loadLevel(index) {
   const level = LEVELS[index];
   state.levelIndex = index;
@@ -120,6 +287,13 @@ function resizeCanvas() {
 
 function draw() {
   context.clearRect(0, 0, 1100, 620);
+  drawCaveWalls();
+  drawResinFormation(105, 170, 1.15, 24);
+  drawResinFormation(995, 170, 0.95, 20);
+  drawResinFormation(550, 535, 0.72, 18);
+  drawFossils();
+  drawCrystals();
+  drawRadialLighting();
 
   state.bridges.forEach((bridge) => {
     context.save();
@@ -239,6 +413,7 @@ function loop(timestamp) {
 
   state.pulse = Math.max(0, state.pulse - deltaTime * 0.75);
   draw();
+  drawParticles(deltaTime);
   requestAnimationFrame(loop);
 }
 
