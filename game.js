@@ -113,6 +113,9 @@ const state = {
   hazardWarningUntil: 0,
   resinDrips: [],
   resinSpawnElapsed: 0,
+  resinSparkles: [],
+  switchPulses: [],
+  feedbackBursts: [],
   activeOpticalNodes: new Set(),
   validatedLevel: false,
   polariscope: structuredClone(LEVELS[0].polariscope),
@@ -753,6 +756,84 @@ function drawHardeningResinDrips() {
     context.fillText("RESIN HAZARD", 550, 95);
     context.restore();
   }
+
+  function spawnResinSparkles(x, y, count = 12) {
+    for (let index = 0; index < count; index += 1) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 35 + Math.random() * 85;
+      state.resinSparkles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 20,
+        life: 0.45 + Math.random() * 0.55,
+        radius: 1 + Math.random() * 2.5,
+        color: index % 3 === 0 ? "#66e7ef" : "#ffb43c",
+      });
+    }
+  }
+
+  function updateFeedbackParticles(deltaTime) {
+    state.resinSparkles.forEach((particle) => {
+      particle.x += particle.vx * deltaTime;
+      particle.y += particle.vy * deltaTime;
+      particle.vy += 40 * deltaTime;
+      particle.life -= deltaTime;
+    });
+    state.resinSparkles = state.resinSparkles.filter((particle) => particle.life > 0);
+
+    state.switchPulses.forEach((pulse) => {
+      pulse.radius += 90 * deltaTime;
+      pulse.life -= deltaTime;
+    });
+    state.switchPulses = state.switchPulses.filter((pulse) => pulse.life > 0);
+
+    state.feedbackBursts.forEach((burst) => {
+      burst.radius += 70 * deltaTime;
+      burst.life -= deltaTime;
+    });
+    state.feedbackBursts = state.feedbackBursts.filter((burst) => burst.life > 0);
+  }
+
+  function drawFeedbackParticles() {
+    state.resinSparkles.forEach((particle) => {
+      context.save();
+      context.globalAlpha = Math.max(0, particle.life);
+      context.fillStyle = particle.color;
+      context.shadowColor = particle.color;
+      context.shadowBlur = 10;
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    });
+
+    state.switchPulses.forEach((pulse) => {
+      context.save();
+      context.globalAlpha = Math.max(0, pulse.life);
+      context.strokeStyle = pulse.active ? "#66e7ef" : "#ffb43c";
+      context.shadowColor = context.strokeStyle;
+      context.shadowBlur = 14;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(pulse.x, pulse.y, pulse.radius, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+    });
+
+    state.feedbackBursts.forEach((burst) => {
+      context.save();
+      context.globalAlpha = Math.max(0, burst.life);
+      context.strokeStyle = "#ffd98a";
+      context.shadowColor = "#ffb43c";
+      context.shadowBlur = 18;
+      context.lineWidth = 3;
+      context.beginPath();
+      context.arc(burst.x, burst.y, burst.radius, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+    });
+  }
 }
 
 function drawRhythmIndicator() {
@@ -861,6 +942,15 @@ function updateBridgeProgress() {
 
 function toggleConnectedSwitch(switchConfig) {
   switchConfig.active = !switchConfig.active;
+
+  state.switchPulses.push({
+    x: switchConfig.x,
+    y: switchConfig.y,
+    radius: 18,
+    life: 0.7,
+    active: switchConfig.active,
+  });
+  spawnResinSparkles(switchConfig.x, switchConfig.y, 14);
 
   state.mirrors
     .filter((mirror) => mirror.connectedSwitch === switchConfig.id)
@@ -987,6 +1077,13 @@ function align() {
       if (switchConfig.active !== shouldBeActive) toggleConnectedSwitch(switchConfig);
     });
     state.pulse = 1;
+    state.feedbackBursts.push({
+      x: state.polariscope.x,
+      y: state.polariscope.y,
+      radius: state.polariscope.radius,
+      life: 0.85,
+    });
+    spawnResinSparkles(state.polariscope.x, state.polariscope.y, 24);
     setFeedback(timingQuality === "perfect" ? "Perfect resonance" : "Good resonance");
   } else {
     state.score = Math.max(0, state.score - 1);
@@ -1014,6 +1111,9 @@ function updateControls() {
   stabilityMeter.setAttribute("aria-valuenow", "100");
 
   const alignment = getFilterAlignment();
+  const degrees = Math.round(state.angle * 180 / Math.PI);
+  const normalizedDegrees = ((degrees % 360) + 360) % 360;
+  rotationValue.textContent = `${normalizedDegrees}°`;
   stabilityValue.textContent = `${Math.round(state.stability)}%`;
   stabilityFill.style.width = `${state.stability}%`;
   stabilityMeter.setAttribute("aria-valuenow", String(Math.round(state.stability)));
@@ -1021,13 +1121,15 @@ function updateControls() {
   const configuration = getOpticalConfiguration();
   const network = propagateStressAlongNetwork();
   validateLevelConfiguration();
+  const activeSwitchCount = state.switches.filter((switchConfig) => switchConfig.active).length;
+  const switchSummary = `${activeSwitchCount}/${state.switches.length} switches`;
   if (configuration.isCorrect) {
     switchStatus.textContent = network.dependencyState
       ? "Optical network aligned"
       : "Filter dependency pending";
   }
 
-  objectiveTextElement.textContent = `${LEVELS[state.levelIndex].objective} Progress: ${Math.round((state.objectiveProgress || 0) * 100)}%. Nodes: ${state.activeOpticalNodes.size}/${state.polariscopeNodes.length}.`;
+  objectiveTextElement.textContent = `${LEVELS[state.levelIndex].objective} Progress: ${Math.round((state.objectiveProgress || 0) * 100)}%. Nodes: ${state.activeOpticalNodes.size}/${state.polariscopeNodes.length}. ${switchSummary}.`;
 }
 
 function loop(timestamp) {
@@ -1047,8 +1149,10 @@ function loop(timestamp) {
   state.pulse = Math.max(0, state.pulse - deltaTime * 0.75);
   updateMirrorAnimation(deltaTime);
   updateResinDrips(deltaTime);
+  updateFeedbackParticles(deltaTime);
   draw();
   drawHardeningResinDrips();
+  drawFeedbackParticles();
   drawParticles(deltaTime);
   if (state.feedbackUntil && performance.now() >= state.feedbackUntil) {
     state.feedbackUntil = 0;
@@ -1079,6 +1183,9 @@ function start() {
   state.hazardWarningUntil = 0;
   state.resinDrips = [];
   state.resinSpawnElapsed = 0;
+  state.resinSparkles = [];
+  state.switchPulses = [];
+  state.feedbackBursts = [];
   loadLevel(state.levelIndex);
   state.objectiveProgress = 0;
   state.bridges.forEach((bridge) => {
