@@ -81,6 +81,14 @@ const LEVELS = [
       { id: "resin-b", x: 895, y: 350, active: false },
       { id: "resin-core", x: 550, y: 470, active: false },
     ],
+    switchCombinations: [
+      { required: ["resin-a", "resin-core"], bridgeNode: "west-core" },
+      { required: ["resin-b", "resin-core"], bridgeNode: "core-east" },
+    ],
+    filterDependencies: [
+      { node: "west", requiredFilter: Math.PI / 2, dependentNode: "core" },
+      { node: "east", requiredFilter: Math.PI, dependentNode: "core" },
+    ],
   },
 ];
 
@@ -105,6 +113,8 @@ const state = {
   hazardWarningUntil: 0,
   resinDrips: [],
   resinSpawnElapsed: 0,
+  activeOpticalNodes: new Set(),
+  validatedLevel: false,
   polariscope: structuredClone(LEVELS[0].polariscope),
   polariscopeNodes: structuredClone(LEVELS[0].polariscopeNodes || []),
   filterAngles: [...LEVELS[0].filterAngles],
@@ -351,6 +361,81 @@ function getOpticalConfiguration() {
   };
 }
 
+function getNormalizedAngle(angle) {
+  const fullTurn = Math.PI * 2;
+  return ((angle % fullTurn) + fullTurn) % fullTurn;
+}
+
+function isFortyFiveDegreeAligned(angle) {
+  const normalized = getNormalizedAngle(angle);
+  const step = Math.PI / 4;
+  const nearest = Math.round(normalized / step) * step;
+  return Math.abs(getNormalizedAngle(normalized - nearest)) < 0.055;
+}
+
+function getActiveOpticalNodes() {
+  const activeNodes = new Set();
+  state.polariscopeNodes.forEach((node) => {
+    const effectiveAngle = getNormalizedAngle(node.filterAngle + state.angle * 0.45);
+    if (isFortyFiveDegreeAligned(effectiveAngle)) activeNodes.add(node.label);
+  });
+  return activeNodes;
+}
+
+function getSwitchCombinationState() {
+  return state.switchCombinations.reduce((result, combination) => {
+    const active = combination.required.every((switchId) =>
+      state.switches.some((switchConfig) => switchConfig.id === switchId && switchConfig.active)
+    );
+    result[combination.bridgeNode] = active;
+    return result;
+  }, {});
+}
+
+function getFilterDependencyState() {
+  return state.filterDependencies.every((dependency) => {
+    const sourceNode = state.polariscopeNodes.find((node) => node.label.toLowerCase() === dependency.node);
+    const dependentNode = state.polariscopeNodes.find((node) => node.label.toLowerCase() === dependency.dependentNode);
+    if (!sourceNode || !dependentNode) return false;
+    const sourceAngle = getNormalizedAngle(sourceNode.filterAngle + state.angle * 0.45);
+    const targetAngle = getNormalizedAngle(dependency.requiredFilter);
+    return Math.abs(Math.atan2(Math.sin(sourceAngle - targetAngle), Math.cos(sourceAngle - targetAngle))) < 0.055;
+  });
+}
+
+function propagateStressAlongNetwork() {
+  const combinationState = getSwitchCombinationState();
+  const dependencyState = getFilterDependencyState();
+  const activeNodes = getActiveOpticalNodes();
+
+  state.stressLines.forEach((line) => {
+    const sourceActive = line.from.some((coordinate) => coordinate > 0);
+    const endActive = line.to.some((coordinate) => coordinate > 0);
+    line.propagating = Boolean(sourceActive && endActive && dependencyState);
+  });
+
+  state.bridges.forEach((bridge) => {
+    const combinationActive = !bridge.node || Boolean(combinationState[bridge.node]);
+    bridge.opticalConnection = combinationActive
+      && dependencyState
+      && activeNodes.size >= Math.min(3, state.polariscopeNodes.length);
+  });
+
+  state.activeOpticalNodes = activeNodes;
+  return { combinationState, dependencyState, activeNodes };
+}
+
+function validateLevelConfiguration() {
+  const requiredNodes = state.polariscopeNodes.length;
+  const activeNodes = state.activeOpticalNodes.size;
+  const completedBridges = state.bridges.filter((bridge) => bridge.completed).length;
+  state.validatedLevel = requiredNodes === 0
+    || (activeNodes === requiredNodes
+      && completedBridges === state.bridges.length
+      && getFilterDependencyState());
+  return state.validatedLevel;
+}
+
 function drawOpticalAlignmentFeedback() {
   const configuration = getOpticalConfiguration();
   if (!configuration.isCorrect) return;
@@ -372,6 +457,7 @@ function drawOpticalAlignmentFeedback() {
 
 function drawBridge(bridge, alignment) {
   const opticalConfiguration = getOpticalConfiguration();
+  const opticalConnection = bridge.opticalConnection !== false;
   const illumination = Math.max(alignment, bridge.illuminationProgress || 0);
   context.save();
   context.translate(bridge.x, bridge.y);
@@ -385,7 +471,9 @@ function drawBridge(bridge, alignment) {
   context.fillStyle = glass;
   context.fillRect(-bridge.width / 2, -bridge.height / 2, bridge.width, bridge.height);
 
-  context.strokeStyle = `rgba(255, 226, 173, ${0.28 + illumination * 0.42})`;
+  context.strokeStyle = opticalConnection
+    ? `rgba(255, 226, 173, ${0.28 + illumination * 0.42})`
+    : "rgba(184, 111, 32, 0.22)";
   context.lineWidth = 2;
   context.strokeRect(-bridge.width / 2, -bridge.height / 2, bridge.width, bridge.height);
 
@@ -425,9 +513,13 @@ function drawBridge(bridge, alignment) {
 function drawStressLines(alignment) {
   const opticalConfiguration = getOpticalConfiguration();
   const visibilityFactor = Math.max(alignment, opticalConfiguration.bridgeIllumination);
+  propagateStressAlongNetwork();
   state.stressLines.forEach((line, index) => {
     const pulse = 0.5 + Math.sin(performance.now() * 0.0025 + index) * 0.22;
-    const visibility = Math.max(0.05, line.intensity * visibilityFactor * pulse);
+    const visibility = Math.max(
+      0.05,
+      line.intensity * visibilityFactor * pulse * (line.propagating ? 1.35 : 0.55),
+    );
     context.save();
     context.strokeStyle = `rgba(102, 231, 239, ${visibility})`;
     context.shadowColor = "#66e7ef";
@@ -703,6 +795,10 @@ function loadLevel(index) {
   state.mirrors = structuredClone(level.mirrors);
   state.stressLines = structuredClone(level.stressLines);
   state.switches = structuredClone(level.switches);
+  state.switchCombinations = structuredClone(level.switchCombinations || []);
+  state.filterDependencies = structuredClone(level.filterDependencies || []);
+  state.activeOpticalNodes = new Set();
+  state.validatedLevel = false;
   state.targetAlignments = level.targetAlignments;
   state.hardeningResinDrips = level.hardeningResinDrips;
   state.bridges = state.bridges.map((bridge) => ({
@@ -721,13 +817,15 @@ function loadLevel(index) {
 
 function updateBridgeProgress() {
   const configuration = getOpticalConfiguration();
+  propagateStressAlongNetwork();
   const activeStressLines = state.stressLines.filter((line) =>
-    line.intensity * configuration.bridgeIllumination > 0.42
+    line.propagating && line.intensity * configuration.bridgeIllumination > 0.42
   ).length;
 
   state.bridges.forEach((bridge, index) => {
     const requiredSwitch = state.switches[index];
     bridge.active = configuration.isCorrect
+      && bridge.opticalConnection
       && (!requiredSwitch || requiredSwitch.active)
       && activeStressLines > 0
       && index < Math.ceil(configuration.bridgeIllumination * state.bridges.length);
@@ -900,7 +998,9 @@ function align() {
   scoreElement.textContent = state.score;
   bestElement.textContent = state.best;
   if (state.score >= state.targetAlignments) {
-    finish(true);
+    const levelValidated = validateLevelConfiguration();
+    if (levelValidated) finish(true);
+    else setFeedback("Complete optical network", 1.4);
   }
 }
 
@@ -919,11 +1019,15 @@ function updateControls() {
   stabilityMeter.setAttribute("aria-valuenow", String(Math.round(state.stability)));
 
   const configuration = getOpticalConfiguration();
+  const network = propagateStressAlongNetwork();
+  validateLevelConfiguration();
   if (configuration.isCorrect) {
-    switchStatus.textContent = "Optical configuration aligned";
+    switchStatus.textContent = network.dependencyState
+      ? "Optical network aligned"
+      : "Filter dependency pending";
   }
 
-  objectiveTextElement.textContent = `${LEVELS[state.levelIndex].objective} Progress: ${Math.round((state.objectiveProgress || 0) * 100)}%.`;
+  objectiveTextElement.textContent = `${LEVELS[state.levelIndex].objective} Progress: ${Math.round((state.objectiveProgress || 0) * 100)}%. Nodes: ${state.activeOpticalNodes.size}/${state.polariscopeNodes.length}.`;
 }
 
 function loop(timestamp) {
@@ -1001,7 +1105,10 @@ function start() {
 
 function rotateFilter(direction) {
   if (!state.running) return;
-  state.angle += direction * Math.PI / 8;
+  state.angle += direction * Math.PI / 4;
+  state.polariscopeNodes.forEach((node) => {
+    node.filterAngle = getNormalizedAngle(node.filterAngle + direction * Math.PI / 4);
+  });
   updateControls();
 }
 
